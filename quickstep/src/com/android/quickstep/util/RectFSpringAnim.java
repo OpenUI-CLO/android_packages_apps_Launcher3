@@ -477,6 +477,11 @@ public class RectFSpringAnim extends ReleaseCheck {
         return mDetachTime >= 0;
     }
 
+    /** Whether {@link #detach} was called while the snapshot was on its way. */
+    public boolean isDetachRequested() {
+        return mDetachRequested;
+    }
+
     /** Alpha to multiply the one of the window by. */
     public float getWindowFade() {
         return isDetached() && mSnapshot == null

@@ -278,6 +278,9 @@ public abstract class AbsSwipeUpHandler<
             getNextStateFlag("STATE_RESUME_LAST_TASK");
     private static final int STATE_START_NEW_TASK =
             getNextStateFlag("STATE_START_NEW_TASK");
+    private static final int MAX_SNAPSHOT_RETRIES = 3;
+    private static final long SNAPSHOT_RETRY_DELAY_MS = 32;
+
     private static final int STATE_CURRENT_TASK_FINISHED =
             getNextStateFlag("STATE_CURRENT_TASK_FINISHED");
     private static final int STATE_FINISH_WITH_NO_END =
@@ -2056,7 +2059,17 @@ public abstract class AbsSwipeUpHandler<
             return;
         }
         anim.waitForWindowSnapshot();
+        captureHomeWindow(anim, MAX_SNAPSHOT_RETRIES);
+    }
+
+    private void captureHomeWindow(RectFSpringAnim anim, int retries) {
         WindowSnapshot.capture(mGestureState.getTopRunningTaskId(), content -> {
+            if (content == null && retries > 0 && anim.isRunning() && !anim.isDetachRequested()) {
+                // An app that was still opening may not have drawn yet.
+                MAIN_EXECUTOR.getHandler().postDelayed(
+                        () -> captureHomeWindow(anim, retries - 1), SNAPSHOT_RETRY_DELAY_MS);
+                return;
+            }
             boolean canUse = content != null && mRecentsAnimationController != null
                     && mContainer != null && anim.isRunning();
             if (content != null && !canUse) {

@@ -519,6 +519,11 @@ public abstract class SwipeUpAnimationLogic implements
                     !enableAdditionalHomeAnimations() || mTargetTaskView == null
                             ? 0 : (int) (alpha * 255));
 
+            if (alpha <= 0 && snapshot == null && mTargetTaskView == null) {
+                // Nobody sees the window any more: do not hold the system until the spring settles.
+                mAnim.detach();
+            }
+
             if (!enableAdditionalHomeAnimations() || mTargetTaskView == null) {
                 return;
             }
