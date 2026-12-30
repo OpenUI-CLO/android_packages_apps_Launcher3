@@ -74,6 +74,7 @@ public class AllAppsRecyclerView extends FastScrollRecyclerView {
     protected final int mNumAppsPerRow;
     private final AllAppsFastScrollHelper mFastScrollHelper;
     private int mCumulativeVerticalScroll;
+    private int mBottomCut;
     private ConstraintLayout mLetterList;
 
     protected AlphabeticalAppsList<?> mApps;
@@ -311,6 +312,36 @@ public class AllAppsRecyclerView extends FastScrollRecyclerView {
             mChildAttachedConsumer.accept(child);
         }
         super.onChildAttachedToWindow(child);
+    }
+
+    @Override
+    protected float getBottomFadingEdgeStrength() {
+        return mBottomCut > 0 ? 1 : 0;
+    }
+
+    @Override
+    protected int getBottomPaddingOffset() {
+        return mBottomCut > 0 ? getPaddingBottom() - mBottomCut : 0;
+    }
+
+    /** Hides the last {@code bottomCut} pixels, so apps do not show below the search bar. */
+    void setBottomCut(int bottomCut) {
+        if (mBottomCut != bottomCut) {
+            mBottomCut = bottomCut;
+            invalidate();
+        }
+    }
+
+    @Override
+    public void draw(Canvas canvas) {
+        if (mBottomCut <= 0) {
+            super.draw(canvas);
+            return;
+        }
+        int saveCount = canvas.save();
+        canvas.clipRect(0, 0, getWidth(), getHeight() - mBottomCut);
+        super.draw(canvas);
+        canvas.restoreToCount(saveCount);
     }
 
     @Override

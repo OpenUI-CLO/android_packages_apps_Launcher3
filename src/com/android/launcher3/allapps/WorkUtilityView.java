@@ -164,6 +164,7 @@ public class WorkUtilityView extends LinearLayout implements Insettable,
             if (mActivityContext.getAppsView().isSearchBarFloating()) {
                 bottomMargin += dp.hotseatQsbHeight;
             }
+            bottomMargin += mActivityContext.getAppsView().getBottomSearchBarSpace();
 
             if (!dp.isGestureMode && dp.isTaskbarPresent) {
                 bottomMargin += dp.taskbarHeight;

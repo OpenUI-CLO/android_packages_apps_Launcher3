@@ -39,8 +39,8 @@
 
     <style name="LauncherTheme" parent="@style/DynamicColorsBaseLauncherTheme">
         <item name="android:textColorSecondary">#DE000000</item>
-        <item name="allAppsScrimColor">@color/materialColorSurfaceDim</item>
-        <item name="allAppsScrimColorOverBlur">#82F4F6FA</item>
+        <item name="allAppsScrimColor">#F0181A20</item>
+        <item name="allAppsScrimColorOverBlur">#66101216</item>
         <item name="allappsHeaderProtectionColor">#00000000</item>
         <item name="allAppsNavBarScrimColor">#26FFFFFF</item>
         <item name="popupColorPrimary">@color/popup_color_primary_light</item>
@@ -106,6 +106,8 @@
         <item name="workspaceAccentColor">@color/workspace_accent_color_dark</item>
         <item name="dropTargetHoverTextColor">@color/drop_target_hover_text_color_dark</item>
         <item name="dropTargetHoverButtonColor">@color/drop_target_hover_button_color_dark</item>
+        <item name="allAppsScrimColor">#F2EEF0F4</item>
+        <item name="allAppsScrimColorOverBlur">#80F4F6FA</item>
         <item name="overviewScrimColorOverBlur">#66F4F6FA</item>
     </style>
 
@@ -160,6 +162,8 @@
         <item name="workspaceAccentColor">@color/workspace_accent_color_dark</item>
         <item name="dropTargetHoverTextColor">@color/drop_target_hover_text_color_dark</item>
         <item name="dropTargetHoverButtonColor">@color/drop_target_hover_button_color_dark</item>
+        <item name="allAppsScrimColor">#F2EEF0F4</item>
+        <item name="allAppsScrimColorOverBlur">#80F4F6FA</item>
         <item name="overviewScrimColorOverBlur">#66F4F6FA</item>
     </style>
 
@@ -366,6 +370,9 @@
         <item name="android:stateListAnimator">@animator/all_apps_fastscroll_icon_anim</item>
         <item name="android:paddingLeft">@dimen/dynamic_grid_cell_padding_x</item>
         <item name="android:paddingRight">@dimen/dynamic_grid_cell_padding_x</item>
+        <item name="android:textColor">?attr/workspaceTextColor</item>
+        <item name="android:shadowRadius">2.0</item>
+        <item name="android:shadowColor">?attr/workspaceShadowColor</item>
     </style>
 
 

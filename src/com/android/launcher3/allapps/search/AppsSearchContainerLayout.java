@@ -30,6 +30,9 @@ import android.text.method.TextKeyListener;
 import android.util.AttributeSet;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsAnimation;
+import android.widget.RelativeLayout;
 import android.view.ViewGroup.MarginLayoutParams;
 
 import com.android.launcher3.DeviceProfile;
@@ -44,6 +47,7 @@ import com.android.launcher3.search.SearchCallback;
 import com.android.launcher3.views.ActivityContext;
 
 import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Layout to contain the All-apps search UI.
@@ -60,6 +64,11 @@ public class AppsSearchContainerLayout extends ExtendedEditText
 
     // The amount of pixels to shift down and overlap with the rest of the content.
     private final int mContentOverlap;
+
+    // Used when the search bar rests at the bottom of the container.
+    private final int mBottomMargin;
+    private final int mImeMargin;
+    private boolean mIsImeAnimating;
 
     public AppsSearchContainerLayout(Context context) {
         this(context, null);
@@ -81,6 +90,33 @@ public class AppsSearchContainerLayout extends ExtendedEditText
 
         mContentOverlap =
                 getResources().getDimensionPixelSize(R.dimen.all_apps_search_bar_content_overlap);
+        mBottomMargin =
+                getResources().getDimensionPixelSize(R.dimen.all_apps_bottom_search_bar_margin);
+        mImeMargin =
+                getResources().getDimensionPixelSize(R.dimen.all_apps_search_bar_ime_margin);
+        setWindowInsetsAnimationCallback(new WindowInsetsAnimation.Callback(
+                WindowInsetsAnimation.Callback.DISPATCH_MODE_STOP) {
+            @Override
+            public void onPrepare(WindowInsetsAnimation animation) {
+                mIsImeAnimating = true;
+            }
+
+            @Override
+            public WindowInsets onProgress(WindowInsets insets,
+                    List<WindowInsetsAnimation> runningAnimations) {
+                translateAboveIme(insets);
+                return insets;
+            }
+
+            @Override
+            public void onEnd(WindowInsetsAnimation animation) {
+                mIsImeAnimating = false;
+                WindowInsets insets = getRootWindowInsets();
+                if (insets != null) {
+                    translateAboveIme(insets);
+                }
+            }
+        });
     }
 
     @Override
@@ -97,6 +133,13 @@ public class AppsSearchContainerLayout extends ExtendedEditText
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        if (isAtBottom()) {
+            int sideMargin = getResources().getDimensionPixelSize(
+                    R.dimen.all_apps_bottom_search_bar_side_margin);
+            super.onMeasure(makeMeasureSpec(getSize(widthMeasureSpec) - 2 * sideMargin, EXACTLY),
+                    heightMeasureSpec);
+            return;
+        }
         // Update the width to match the grid padding
         DeviceProfile dp = mLauncher.getDeviceProfile();
         int myRequestedWidth = getSize(widthMeasureSpec);
@@ -124,7 +167,32 @@ public class AppsSearchContainerLayout extends ExtendedEditText
         int shift = expectedLeft - left;
         setTranslationX(shift);
 
-        offsetTopAndBottom(mContentOverlap);
+        if (!isAtBottom()) {
+            offsetTopAndBottom(mContentOverlap);
+        }
+    }
+
+    private boolean isAtBottom() {
+        return mAppsView != null && mAppsView.isSearchBarAtBottom();
+    }
+
+    /** Keeps the bar above the keyboard, or at its resting position if that is higher. */
+    private void translateAboveIme(WindowInsets insets) {
+        if (!isAtBottom()) {
+            return;
+        }
+        int restingMargin = ((MarginLayoutParams) getLayoutParams()).bottomMargin;
+        int imeTop = insets.getInsets(WindowInsets.Type.ime()).bottom + mImeMargin;
+        setTranslationY(-Math.max(0, imeTop - restingMargin));
+        mAppsView.onBottomSearchBarMoved();
+    }
+
+    @Override
+    public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+        if (!mIsImeAnimating) {
+            translateAboveIme(insets);
+        }
+        return super.onApplyWindowInsets(insets);
     }
 
     @Override
@@ -183,7 +251,13 @@ public class AppsSearchContainerLayout extends ExtendedEditText
     @Override
     public void setInsets(Rect insets) {
         MarginLayoutParams mlp = (MarginLayoutParams) getLayoutParams();
-        mlp.topMargin = insets.top;
+        if (isAtBottom() && mlp instanceof RelativeLayout.LayoutParams rlp) {
+            rlp.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+            rlp.topMargin = 0;
+            rlp.bottomMargin = insets.bottom + mBottomMargin;
+        } else {
+            mlp.topMargin = insets.top;
+        }
         requestLayout();
     }
 
