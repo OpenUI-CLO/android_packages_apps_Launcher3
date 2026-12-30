@@ -18,6 +18,7 @@ package com.android.quickstep.util;
 import static com.android.launcher3.Flags.enableOverviewBackgroundWallpaperBlur;
 import static com.android.launcher3.Flags.enableScalingRevealHomeAnimation;
 
+import android.animation.ValueAnimator;
 import android.app.WallpaperManager;
 import android.os.IBinder;
 import android.util.FloatProperty;
@@ -52,7 +53,7 @@ public class BaseDepthController {
 
                 @Override
                 public Float get(BaseDepthController depthController) {
-                    return depthController.mDepth;
+                    return depthController.mRequestedDepth;
                 }
             };
 
@@ -82,6 +83,15 @@ public class BaseDepthController {
      * @see android.service.wallpaper.WallpaperService.Engine#onZoomChanged(float)
      */
     private float mDepth;
+
+    /** Time to go from the depth of an interrupted animation to the requested one. */
+    private static final long EASE_DURATION_MS = 200;
+
+    private float mRequestedDepth;
+    private float mEaseFromDepth;
+    private float mEaseWeight;
+    @Nullable
+    private ValueAnimator mEaseAnimator;
 
     protected SurfaceControl mBaseSurface;
 
@@ -223,7 +233,29 @@ public class BaseDepthController {
         }
     }
 
+    /** Continues from the depth of an interrupted animation instead of jumping from it. */
+    public void easeFrom(float depth) {
+        if (mEaseAnimator != null) {
+            mEaseAnimator.cancel();
+        }
+        mEaseFromDepth = depth;
+        // The interrupted animation has changed the wallpaper: apply the depth again.
+        mDepth = -1;
+        mEaseAnimator = ValueAnimator.ofFloat(1, 0).setDuration(EASE_DURATION_MS);
+        mEaseAnimator.addUpdateListener(animator -> {
+            mEaseWeight = (float) animator.getAnimatedValue();
+            updateDepth();
+        });
+        mEaseAnimator.start();
+    }
+
     private void setDepth(float depth) {
+        mRequestedDepth = depth;
+        updateDepth();
+    }
+
+    private void updateDepth() {
+        float depth = mRequestedDepth + (mEaseFromDepth - mRequestedDepth) * mEaseWeight;
         depth = Utilities.boundToRange(depth, 0, 1);
         // Round out the depth to dedupe frequent, non-perceptable updates
         int depthI = (int) (depth * 256);

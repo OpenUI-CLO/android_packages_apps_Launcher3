@@ -15,11 +15,18 @@
  */
 package com.android.quickstep.util;
 
+import static android.app.WindowConfiguration.ACTIVITY_TYPE_HOME;
+import static android.view.WindowManager.TRANSIT_OPEN;
+import static android.view.WindowManager.TRANSIT_TO_FRONT;
+
+import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
+
 import android.graphics.Matrix;
 import android.graphics.Rect;
 import android.os.SystemClock;
 import android.view.RemoteAnimationTarget;
 import android.view.SurfaceControl;
+import android.window.TransitionInfo;
 
 import androidx.annotation.BinderThread;
 import androidx.annotation.Nullable;
@@ -35,12 +42,22 @@ import java.util.ArrayList;
 public final class WindowTrack {
 
     private static final long MAX_AGE_MS = 300;
+    /** Time for the next transition to start before a held window goes back to normal. */
+    private static final long MAX_HOLD_MS = 500;
 
     private static final ArrayList<WindowTrack> sTracks = new ArrayList<>();
 
     /** Window of the last animation that was interrupted, for the binder thread. */
     @Nullable
     private static volatile Snapshot sInterrupted;
+
+    /** Window of the last frame of any animation, for the binder thread. */
+    @Nullable
+    private static volatile Snapshot sLast;
+
+    /** Surface of the task that stays where its animation was interrupted. */
+    @Nullable
+    private static SurfaceControl sHeldTask;
 
     private final int mTaskId;
     @Nullable
@@ -54,6 +71,9 @@ public final class WindowTrack {
     private boolean mTakenOver;
     private boolean mFinished;
     private boolean mInterrupted;
+    /** Where the window was left when the system ended the transition of this animation. */
+    @Nullable
+    private volatile Snapshot mHeld;
 
     /**
      * @param onTakenOver ends the animation when another one takes the window over. If null, the
@@ -66,7 +86,8 @@ public final class WindowTrack {
 
     /** Records the window of the current frame, with the matrix and crop of its leash. */
     public void update(Matrix matrix, Rect crop, float cornerRadius, float alpha) {
-        if (mFinished || mTaskId == -1 || (mTakenOver && mOnTakenOver != null)) {
+        if (mFinished || mTaskId == -1 || (mTakenOver && mOnTakenOver != null)
+                || mHeld != null) {
             return;
         }
         if (mUpdateTime == 0) {
@@ -78,6 +99,13 @@ public final class WindowTrack {
         mCornerRadius = cornerRadius;
         mAlpha = alpha;
         mUpdateTime = SystemClock.uptimeMillis();
+        sLast = createSnapshot();
+    }
+
+    private Snapshot createSnapshot() {
+        float[] matrix = new float[9];
+        mMatrix.getValues(matrix);
+        return new Snapshot(this, matrix, new Rect(mCrop), mCornerRadius, mUpdateTime);
     }
 
     /** Called when the animation of the window is canceled: the window stays where it is. */
@@ -86,9 +114,11 @@ public final class WindowTrack {
             return;
         }
         mInterrupted = true;
-        float[] matrix = new float[9];
-        mMatrix.getValues(matrix);
-        sInterrupted = new Snapshot(mTaskId, matrix, new Rect(mCrop), mCornerRadius, mUpdateTime);
+        // Its icon is gone: only the window is left.
+        mAlpha = 1;
+        if (mHeld == null) {
+            sInterrupted = createSnapshot();
+        }
     }
 
     /** Whether an animation has just been interrupted, so another one is about to start. */
@@ -97,25 +127,118 @@ public final class WindowTrack {
         return snapshot != null && isRecent(snapshot.time);
     }
 
+    /** Whether the window of an app is moving, or has just stopped. */
+    public static boolean isWindowMoving() {
+        for (int i = sTracks.size() - 1; i >= 0; i--) {
+            if (isRecent(sTracks.get(i).mUpdateTime)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Tasks of a transition that opens an app from home, to be able to hold its window. */
+    @Nullable
+    public static OpeningTask findOpeningTask(TransitionInfo info) {
+        TransitionInfo.Change app = null;
+        TransitionInfo.Change home = null;
+        for (TransitionInfo.Change change : info.getChanges()) {
+            if (change.getTaskInfo() == null) {
+                continue;
+            }
+            if (change.getTaskInfo().getActivityType() == ACTIVITY_TYPE_HOME) {
+                home = change;
+            } else if (isOpeningMode(change.getMode())) {
+                if (app != null) {
+                    return null;
+                }
+                app = change;
+            }
+        }
+        if (app == null || home == null || isOpeningMode(home.getMode())) {
+            return null;
+        }
+        return new OpeningTask(app.getTaskInfo().taskId,
+                new SurfaceControl(app.getLeash(), "WindowTrack"),
+                new SurfaceControl(home.getLeash(), "WindowTrack"));
+    }
+
+    private static boolean isOpeningMode(int mode) {
+        return mode == TRANSIT_OPEN || mode == TRANSIT_TO_FRONT;
+    }
+
     /**
-     * Puts the window of an interrupted animation back in its place as soon as launcher receives
-     * it again. Otherwise it is seen in full screen until the UI thread draws the next animation.
+     * Leaves the window of an interrupted animation in its place, over home, when its transition
+     * finishes. Otherwise it is seen in full screen until the transition of the gesture starts.
+     *
+     * @param isGestureStarting whether the transition finishes because of a gesture, even if the
+     *                          UI thread does not know it yet
+     */
+    @BinderThread
+    public static void holdInterruptedWindow(OpeningTask task, boolean isGestureStarting,
+            SurfaceControl.Transaction finishTransaction) {
+        Snapshot snapshot = sInterrupted;
+        if (snapshot == null && isGestureStarting) {
+            snapshot = sLast;
+        }
+        if (snapshot == null || !isRecent(snapshot.time)
+                || snapshot.track.mTaskId != task.taskId || !task.app.isValid()) {
+            return;
+        }
+        snapshot.track.mHeld = snapshot;
+        sInterrupted = snapshot;
+        SurfaceControl held = new SurfaceControl(task.app, "WindowTrack");
+        synchronized (WindowTrack.class) {
+            sHeldTask = held;
+        }
+        snapshot.applyTo(finishTransaction, held);
+        if (task.home.isValid()) {
+            finishTransaction.show(task.home);
+        }
+        MAIN_EXECUTOR.getHandler().postDelayed(() -> {
+            synchronized (WindowTrack.class) {
+                if (sHeldTask != held) {
+                    return;
+                }
+            }
+            try (SurfaceControl.Transaction t = new SurfaceControl.Transaction()) {
+                releaseHeldTask(t);
+                t.apply();
+            }
+        }, MAX_HOLD_MS);
+    }
+
+    private static void releaseHeldTask(SurfaceControl.Transaction t) {
+        final SurfaceControl held;
+        synchronized (WindowTrack.class) {
+            held = sHeldTask;
+            sHeldTask = null;
+        }
+        if (held != null && held.isValid()) {
+            t.setMatrix(held, 1, 0, 0, 1);
+            t.setPosition(held, 0, 0);
+            t.setWindowCrop(held, null);
+            t.setCornerRadius(held, 0);
+        }
+    }
+
+    /**
+     * Moves the place of an interrupted window from its task to the leash of the new transition,
+     * as soon as launcher receives it and without waiting for the UI thread.
      */
     @BinderThread
     public static void restoreInterruptedWindow(RemoteAnimationTarget[] apps) {
         Snapshot snapshot = sInterrupted;
         sInterrupted = null;
-        if (snapshot == null || !isRecent(snapshot.time) || apps.length != 1
-                || apps[0].taskId != snapshot.taskId) {
-            return;
-        }
         try (SurfaceControl.Transaction t = new SurfaceControl.Transaction()) {
-            t.setMatrix(apps[0].leash, snapshot.matrix[Matrix.MSCALE_X], 0, 0,
-                    snapshot.matrix[Matrix.MSCALE_Y]);
-            t.setPosition(apps[0].leash, snapshot.matrix[Matrix.MTRANS_X],
-                    snapshot.matrix[Matrix.MTRANS_Y]);
-            t.setWindowCrop(apps[0].leash, snapshot.crop);
-            t.setCornerRadius(apps[0].leash, snapshot.cornerRadius);
+            if (snapshot != null && isRecent(snapshot.time)) {
+                for (RemoteAnimationTarget app : apps) {
+                    if (app.taskId == snapshot.track.mTaskId) {
+                        snapshot.applyTo(t, app.leash);
+                    }
+                }
+            }
+            releaseHeldTask(t);
             t.apply();
         }
     }
@@ -124,12 +247,30 @@ public final class WindowTrack {
         return SystemClock.uptimeMillis() - time < MAX_AGE_MS;
     }
 
-    private record Snapshot(int taskId, float[] matrix, Rect crop, float cornerRadius,
-            long time) {}
+    private record Snapshot(WindowTrack track, float[] matrix, Rect crop, float cornerRadius,
+            long time) {
+
+        void applyTo(SurfaceControl.Transaction t, SurfaceControl leash) {
+            t.setMatrix(leash, matrix[Matrix.MSCALE_X], 0, 0, matrix[Matrix.MSCALE_Y]);
+            t.setPosition(leash, matrix[Matrix.MTRANS_X], matrix[Matrix.MTRANS_Y]);
+            t.setWindowCrop(leash, crop);
+            t.setCornerRadius(leash, cornerRadius);
+        }
+    }
+
+    /** Surfaces of a task that opens and of the home task under it. */
+    public record OpeningTask(int taskId, SurfaceControl app, SurfaceControl home) {
+
+        /** Releases the references to the surfaces, not the surfaces. */
+        public void release() {
+            app.release();
+            home.release();
+        }
+    }
 
     /** Called when the animation of the window ends. */
     public void finish() {
-        if (mInterrupted) {
+        if (mInterrupted || mHeld != null) {
             return;
         }
         mFinished = true;
@@ -147,6 +288,13 @@ public final class WindowTrack {
             sTracks.remove(i);
             track.mTakenOver = true;
             boolean isRecent = isRecent(track.mUpdateTime);
+            Snapshot held = track.mHeld;
+            if (held != null) {
+                track.mMatrix.setValues(held.matrix);
+                track.mCrop.set(held.crop);
+                track.mCornerRadius = held.cornerRadius;
+                track.mAlpha = 1;
+            }
             if (track.mOnTakenOver != null) {
                 track.mOnTakenOver.run();
             }

@@ -941,6 +941,10 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                     // For the init pass, we want full alpha since the window is not yet ready.
                     floatingView.update(1f, floatingIconBounds, percent, 0f,
                             windowMatrix.mapRadius(windowRadius), true /* isOpening */);
+                    if (rotationChange == 0) {
+                        // A gesture can come before the first frame: start from the icon.
+                        windowTrack.update(windowMatrix, crop, windowRadius, windowAlpha);
+                    }
                     return;
                 }
 
@@ -1075,9 +1079,18 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         appAnimator.setDuration(APP_LAUNCH_DURATION);
         appAnimator.setInterpolator(LINEAR);
         appAnimator.addListener(floatingView);
+        final WindowTrack windowTrack = new WindowTrack(
+                getRotationChange(appTargets) == 0 ? openingTargets.getFirstAppTargetTaskId() : -1,
+                null /* onTakenOver */);
         appAnimator.addListener(new AnimatorListenerAdapter() {
             @Override
+            public void onAnimationCancel(Animator animation) {
+                windowTrack.interrupt();
+            }
+
+            @Override
             public void onAnimationEnd(Animator animation) {
+                windowTrack.finish();
                 openingTargets.release();
             }
         });
@@ -1141,6 +1154,8 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                         floatingView.update(widgetBackgroundBounds, floatingViewAlpha,
                                 mWidgetForegroundAlpha.value, mWidgetFallbackBackgroundAlpha.value,
                                 mCornerRadiusProgress.value);
+                        windowTrack.update(matrix, appWindowCrop,
+                                mWindowRadius.value / mAppWindowScale, mPreviewAlpha.value);
                         builder.setMatrix(matrix)
                                 .setWindowCrop(appWindowCrop)
                                 .setAlpha(mPreviewAlpha.value)
@@ -1211,10 +1226,14 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
 
         backgroundRadiusAnim.addListener(
                 AnimatorListeners.forEndCallback(() -> {
+                    float depth = depthController.stateDepth.getValue();
                     // reset the depth to match the main depth controller's depth
                     depthController.stateDepth
                             .setValue(mLauncher.getDepthController().stateDepth.getValue());
                     depthController.dispose();
+                    if (backgroundRadiusAnim.getAnimatedFraction() < 1) {
+                        mLauncher.getDepthController().easeFrom(depth);
+                    }
                 }));
 
         return backgroundRadiusAnim;

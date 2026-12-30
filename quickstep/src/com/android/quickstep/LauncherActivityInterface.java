@@ -48,6 +48,7 @@ import com.android.launcher3.util.NavigationMode;
 import com.android.quickstep.GestureState.GestureEndTarget;
 import com.android.quickstep.orientation.RecentsPagedOrientationHandler;
 import com.android.quickstep.util.AnimatorControllerWithResistance;
+import com.android.quickstep.util.HomeContentFade;
 import com.android.quickstep.util.LayoutUtils;
 import com.android.quickstep.views.RecentsView;
 import com.android.systemui.plugins.shared.LauncherOverlayManager;
@@ -125,7 +126,8 @@ public final class LauncherActivityInterface extends
             }
         };
 
-        QuickstepLauncher launcher = factory.initBackgroundStateUI();
+        QuickstepLauncher launcher = getCreatedContainer();
+        HomeContentFade.run(launcher, factory::initBackgroundStateUI);
         // Since all apps is not visible, we can safely reset the scroll position.
         // This ensures then the next swipe up to all-apps starts from scroll 0.
         launcher.getAppsView().reset(false /* animate */);

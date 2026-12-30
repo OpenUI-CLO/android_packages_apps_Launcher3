@@ -82,6 +82,9 @@ class ScalingWorkspaceRevealAnim(
     private val animation = PendingAnimation(SCALE_DURATION_MS)
 
     init {
+        // The icons may still be fading out, if a quick gesture interrupted the opening of an app.
+        val fromAlpha = maxOf(MIN_ALPHA, HomeContentFade.takeOverAlpha())
+
         // Make sure the starting state is right for the animation.
         val setupConfig = StateAnimationConfig()
         setupConfig.animFlags = SKIP_OVERVIEW.or(SKIP_DEPTH_CONTROLLER).or(SKIP_SCRIM)
@@ -137,13 +140,13 @@ class ScalingWorkspaceRevealAnim(
             // Fade in quickly at the beginning of the animation, so the content doesn't look like
             // it's popping into existence out of nowhere.
             val fadeClamp = FADE_DURATION_MS.toFloat() / SCALE_DURATION_MS
-            workspace.alpha = MIN_ALPHA
+            workspace.alpha = fromAlpha
             animation.setViewAlpha(
                 workspace,
                 MAX_ALPHA,
                 Interpolators.clampToProgress(LINEAR, 0f, fadeClamp),
             )
-            hotseat.alpha = MIN_ALPHA
+            hotseat.alpha = fromAlpha
             animation.setViewAlpha(
                 hotseat,
                 MAX_ALPHA,

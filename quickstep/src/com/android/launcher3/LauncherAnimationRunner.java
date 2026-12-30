@@ -15,6 +15,8 @@
  */
 package com.android.launcher3;
 
+import static android.view.WindowManager.TRANSIT_FLAG_IS_RECENTS;
+
 import static com.android.launcher3.Utilities.postAsyncCallback;
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR;
@@ -26,9 +28,18 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.AnimatorSet;
 import android.content.Context;
 import android.os.Handler;
+import android.os.IBinder;
+import android.os.RemoteException;
 import android.util.Log;
 import android.view.IRemoteAnimationFinishedCallback;
 import android.view.RemoteAnimationTarget;
+import android.view.SurfaceControl;
+import android.window.IRemoteTransition;
+import android.window.IRemoteTransitionFinishedCallback;
+import android.window.RemoteTransitionStub;
+import android.window.TransitionInfo;
+import android.window.WindowAnimationState;
+import android.window.WindowContainerTransaction;
 
 import androidx.annotation.BinderThread;
 import androidx.annotation.Nullable;
@@ -103,6 +114,11 @@ public class LauncherAnimationRunner extends RemoteAnimationRunnerCompat {
         }
     }
 
+    @Override
+    public IRemoteTransition toRemoteTransition() {
+        return new InterruptibleTransition(super.toRemoteTransition());
+    }
+
     private RemoteAnimationFactory getFactory() {
         RemoteAnimationFactory factory = mFactory.get();
         return factory != null ? factory : DEFAULT_FACTORY;
@@ -126,6 +142,67 @@ public class LauncherAnimationRunner extends RemoteAnimationRunnerCompat {
             finishExistingAnimation();
             getFactory().onAnimationCancelled();
         });
+    }
+
+    /**
+     * Keeps the window of an app that is opening in its place when a gesture interrupts it, until
+     * the transition of the gesture starts.
+     */
+    private static class InterruptibleTransition extends RemoteTransitionStub {
+
+        private final IRemoteTransition mTransition;
+        /** Transition that a gesture is interrupting. */
+        private volatile IBinder mInterruptedToken;
+
+        InterruptibleTransition(IRemoteTransition transition) {
+            mTransition = transition;
+        }
+
+        @Override
+        public void startAnimation(IBinder token, TransitionInfo info,
+                SurfaceControl.Transaction t, IRemoteTransitionFinishedCallback finishCallback)
+                throws RemoteException {
+            final WindowTrack.OpeningTask task = WindowTrack.findOpeningTask(info);
+            if (task == null) {
+                mTransition.startAnimation(token, info, t, finishCallback);
+                return;
+            }
+            mTransition.startAnimation(token, info, t,
+                    new IRemoteTransitionFinishedCallback.Stub() {
+                        @Override
+                        public void onTransitionFinished(WindowContainerTransaction wct,
+                                SurfaceControl.Transaction sct) throws RemoteException {
+                            if (sct != null) {
+                                WindowTrack.holdInterruptedWindow(task,
+                                        token.equals(mInterruptedToken), sct);
+                            }
+                            finishCallback.onTransitionFinished(wct, sct);
+                            task.release();
+                        }
+                    });
+        }
+
+        @Override
+        public void mergeAnimation(IBinder token, TransitionInfo info,
+                SurfaceControl.Transaction t, IBinder mergeTarget,
+                IRemoteTransitionFinishedCallback finishCallback) throws RemoteException {
+            if ((info.getFlags() & TRANSIT_FLAG_IS_RECENTS) != 0) {
+                mInterruptedToken = mergeTarget;
+            }
+            mTransition.mergeAnimation(token, info, t, mergeTarget, finishCallback);
+        }
+
+        @Override
+        public void takeOverAnimation(IBinder token, TransitionInfo info,
+                SurfaceControl.Transaction t, IRemoteTransitionFinishedCallback finishCallback,
+                WindowAnimationState[] states) throws RemoteException {
+            mTransition.takeOverAnimation(token, info, t, finishCallback, states);
+        }
+
+        @Override
+        public void onTransitionConsumed(IBinder token, boolean aborted) throws RemoteException {
+            mTransition.onTransitionConsumed(token, aborted);
+        }
     }
 
     /**
