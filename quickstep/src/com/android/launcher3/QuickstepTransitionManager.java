@@ -1090,9 +1090,10 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
 
             final FloatProp mWidgetFallbackBackgroundAlpha = new FloatProp(0, 1,
                     clampToDuration(LINEAR, 0, 75, APP_LAUNCH_DURATION));
+            // From the start: otherwise the wallpaper is seen through both of them.
             final FloatProp mPreviewAlpha = new FloatProp(0, 1, clampToDuration(
                     LINEAR,
-                    WIDGET_CROSSFADE_DURATION_MILLIS / 2 /* delay */,
+                    0 /* delay */,
                     WIDGET_CROSSFADE_DURATION_MILLIS / 2 /* duration */,
                     APP_LAUNCH_DURATION));
             final FloatProp mWindowRadius = new FloatProp(initialWindowRadius, finalWindowRadius,
@@ -1435,7 +1436,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                 : runningTaskTarget.taskInfo.launchCookies;
 
         return mLauncher.getFirstVisibleElementForAppClose(
-                StableViewInfo.fromLaunchCookies(launchCookies), packageName,
+                StableViewInfo.fromTask(runningTaskTarget.taskId, launchCookies), packageName,
                 UserHandle.of(runningTaskTarget.taskInfo.userId));
     }
 
@@ -1985,6 +1986,14 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             AnimatorSet anim = new AnimatorSet();
             boolean launcherClosing =
                     launcherIsATargetWithMode(appTargets, MODE_CLOSING);
+
+            if (mV != null && mV.getTag() instanceof ItemInfo item) {
+                for (RemoteAnimationTarget target : appTargets) {
+                    if (target.mode == MODE_OPENING) {
+                        StableViewInfo.rememberLaunch(target.taskId, item);
+                    }
+                }
+            }
 
             final boolean launchingFromWidget = mV instanceof LauncherAppWidgetHostView;
             final boolean launchingFromRecents = isLaunchingFromRecents(mV, appTargets);

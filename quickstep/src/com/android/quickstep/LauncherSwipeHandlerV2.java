@@ -310,7 +310,7 @@ public class LauncherSwipeHandlerV2 extends AbsSwipeUpHandler<
         }
 
         return mContainer.getFirstHomeElementForAppClose(
-                StableViewInfo.fromLaunchCookies(launchCookies),
+                StableViewInfo.fromTask(firstTask.key.id, launchCookies),
                 sourceTaskView.getFirstTask().key.getComponent().getPackageName(),
                 UserHandle.of(sourceTaskView.getFirstTask().key.userId));
     }

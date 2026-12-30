@@ -17,6 +17,7 @@
 package com.android.launcher3.util
 
 import android.os.IBinder
+import android.util.LruCache
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.ItemInfo.NO_ID
 
@@ -52,5 +53,21 @@ data class StableViewInfo(val itemId: Int, val containerId: Int, val stableId: A
         @JvmStatic
         fun fromLaunchCookies(launchCookies: List<IBinder>) =
             launchCookies.firstNotNullOfOrNull { ObjectWrapper.unwrap<StableViewInfo>(it) }
+
+        private val launches = LruCache<Int, StableViewInfo>(50)
+
+        /** Remembers the item that opened a task. */
+        @JvmStatic
+        fun rememberLaunch(taskId: Int, info: ItemInfo?) {
+            info?.toStableViewInfo()?.let { launches.put(taskId, it) }
+        }
+
+        /**
+         * Same as [fromLaunchCookies], for the tasks that lost the cookie too: it is handed over to
+         * the activities that the app starts, such as a permission request, and goes away with them.
+         */
+        @JvmStatic
+        fun fromTask(taskId: Int, launchCookies: List<IBinder>) =
+            fromLaunchCookies(launchCookies) ?: launches.get(taskId)
     }
 }
