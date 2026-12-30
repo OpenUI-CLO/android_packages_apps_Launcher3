@@ -78,7 +78,13 @@ public final class WindowSnapshot {
 
     /** What the window was showing. */
     public record Content(HardwareBuffer buffer, @Nullable ColorSpace colorSpace, float scale,
-            int rotation) {}
+            int rotation) {
+
+        /** To be called if no {@link WindowSnapshot} is created with it. */
+        public void close() {
+            buffer.close();
+        }
+    }
 
     /**
      * @param onShown called once the picture is on the screen, and the window is not needed.

@@ -2059,6 +2059,9 @@ public abstract class AbsSwipeUpHandler<
         WindowSnapshot.capture(mGestureState.getTopRunningTaskId(), content -> {
             boolean canUse = content != null && mRecentsAnimationController != null
                     && mContainer != null && anim.isRunning();
+            if (content != null && !canUse) {
+                content.close();
+            }
             anim.setWindowSnapshot(canUse
                     ? WindowSnapshot.create(mContainer.getRootView(), content,
                             this::finishDetachedHomeWindowAnim)

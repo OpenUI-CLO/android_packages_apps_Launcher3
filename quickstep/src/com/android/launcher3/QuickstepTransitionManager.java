@@ -2432,10 +2432,16 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                 return;
             }
             mAnim.waitForWindowSnapshot();
-            WindowSnapshot.capture(target.taskId, content ->
-                    mAnim.setWindowSnapshot(content == null || !mAnim.isRunning() ? null
-                            : WindowSnapshot.create(mDragLayer, content,
-                                    mOnWindowReleased::executeAllAndDestroy)));
+            WindowSnapshot.capture(target.taskId, content -> {
+                boolean canUse = content != null && mAnim.isRunning();
+                if (content != null && !canUse) {
+                    content.close();
+                }
+                mAnim.setWindowSnapshot(canUse
+                        ? WindowSnapshot.create(mDragLayer, content,
+                                mOnWindowReleased::executeAllAndDestroy)
+                        : null);
+            });
         }
 
         public float getCornerRadius(float progress) {
