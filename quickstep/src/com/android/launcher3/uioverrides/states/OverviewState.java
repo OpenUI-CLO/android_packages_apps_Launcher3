@@ -24,6 +24,7 @@ import static com.android.launcher3.logging.StatsLogManager.LAUNCHER_STATE_OVERV
 import android.content.Context;
 import android.graphics.Rect;
 import android.os.SystemProperties;
+import android.view.WindowManager;
 
 import com.android.launcher3.DeviceProfile;
 import com.android.launcher3.Launcher;
@@ -36,7 +37,6 @@ import com.android.quickstep.util.BaseDepthController;
 import com.android.quickstep.util.LayoutUtils;
 import com.android.quickstep.views.RecentsView;
 import com.android.quickstep.views.TaskView;
-import com.android.systemui.shared.system.BlurUtils;
 
 /**
  * Definition for overview state
@@ -160,7 +160,9 @@ public class OverviewState extends LauncherState {
 
     @Override
     public int getWorkspaceScrimColor(Launcher launcher) {
-        return BlurUtils.supportsBlursOnWindows()
+        // It can be turned off at any time, for example by the battery saver.
+        WindowManager wm = launcher.getSystemService(WindowManager.class);
+        return wm != null && wm.isCrossWindowBlurEnabled()
                 ? Themes.getAttrColor(launcher, R.attr.overviewScrimColorOverBlur)
                 : Themes.getAttrColor(launcher, R.attr.overviewScrimColor);
     }

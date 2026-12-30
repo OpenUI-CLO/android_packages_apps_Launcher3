@@ -4712,7 +4712,6 @@ public abstract class RecentsView<
         runDismissAnimation(pa);
     }
 
-    @SuppressWarnings("unused")
     private void closeAllTasks() {
         // Remove desktops first, since desks can be empty (so they have no recent tasks),
         // and closing all tasks on a desk doesn't always necessarily mean that the desk
@@ -4741,6 +4740,7 @@ public abstract class RecentsView<
         mContainer.getStatsLogManager().logger().log(LAUNCHER_TASK_CLEAR_ALL);
     }
 
+    @SuppressWarnings("unused")
     private void dismissAllTasks(View view) {
         runDismissAnimation(createAllTasksDismissAnimation(DISMISS_TASK_DURATION));
         mContainer.getStatsLogManager().logger().log(LAUNCHER_TASK_CLEAR_ALL);
