@@ -109,7 +109,6 @@ import android.view.View;
 import android.view.ViewRootImpl;
 import android.view.ViewTreeObserver;
 import android.view.WindowManager;
-import android.view.animation.AnimationUtils;
 import android.view.animation.Interpolator;
 import android.view.animation.PathInterpolator;
 import android.window.DesktopModeFlags;
@@ -160,6 +159,7 @@ import com.android.quickstep.util.SurfaceTransaction;
 import com.android.quickstep.util.SurfaceTransaction.SurfaceProperties;
 import com.android.quickstep.util.SurfaceTransactionApplier;
 import com.android.quickstep.util.TaskRestartedDuringLaunchListener;
+import com.android.quickstep.util.WindowMotion;
 import com.android.quickstep.util.WindowSnapshot;
 import com.android.quickstep.util.WindowTrack;
 import com.android.quickstep.util.WorkspaceRevealAnim;
@@ -316,9 +316,8 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             mSystemUiProxy.setStartingWindowListener(mStartingWindowListener);
         }
 
-        mOpeningXInterpolator = AnimationUtils.loadInterpolator(context, R.interpolator.app_open_x);
-        mOpeningInterpolator = AnimationUtils.loadInterpolator(context,
-                R.interpolator.emphasized_interpolator);
+        mOpeningXInterpolator = WindowMotion.OPENING;
+        mOpeningInterpolator = WindowMotion.OPENING;
         mCoordinateTransfer = new RemoteAnimationCoordinateTransfer(mLauncher);
     }
 
@@ -812,9 +811,6 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             }
         });
 
-        final float initialWindowRadius = supportsRoundedCornersOnWindows(mLauncher.getResources())
-                ? Math.max(crop.width(), crop.height()) / 2f
-                : 0f;
         final float finalWindowRadius = mDeviceProfile.isMultiWindowMode
                 ? 0 : getWindowCornerRadius(mLauncher);
         final float finalShadowRadius = appTargetsAreTranslucent ? 0 : mMaxShadowRadius;
@@ -829,8 +825,6 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                     clampToDuration(LINEAR, APP_LAUNCH_ALPHA_START_DELAY, APP_LAUNCH_ALPHA_DURATION,
                             APP_LAUNCH_DURATION));
 
-            FloatProp mWindowRadius = new FloatProp(initialWindowRadius, finalWindowRadius,
-                    mOpeningInterpolator);
             FloatProp mShadowRadius = new FloatProp(0, finalShadowRadius,
                     mOpeningInterpolator);
 
@@ -930,7 +924,10 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                 floatingIconBounds.bottom += offsetY;
                 windowMatrix.setScale(scale, scale);
                 windowMatrix.postTranslate(windowTransX0, windowTransY0);
-                float windowRadius = mWindowRadius.value;
+                float windowRadius = finalWindowRadius == 0 ? 0 : WindowMotion.getRadius(
+                        Math.min(scaledCropWidth, scaledCropHeight),
+                        Math.min(mDeviceProfile.widthPx, mDeviceProfile.heightPx),
+                        finalWindowRadius) / scale;
                 float windowAlpha = 1f - mIconAlpha.value;
                 if (blend != null && blend.apply(windowMatrix, crop)) {
                     windowAlpha = blend.blendAlpha(windowAlpha);
@@ -971,7 +968,9 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                             windowTrack.update(matrix, crop, windowRadius, windowAlpha);
                         }
 
-                        floatingView.update(mIconAlpha.value, floatingIconBounds, percent, 0f,
+                        // The icon is behind the window: keep it until the window hides it.
+                        floatingView.update(appTargetsAreTranslucent ? mIconAlpha.value
+                                        : windowAlpha < 1 ? 1 : 0, floatingIconBounds, percent, 0f,
                                 windowMatrix.mapRadius(windowRadius), true /* isOpening */);
                         builder.setMatrix(matrix)
                                 .setWindowCrop(crop)
@@ -1533,6 +1532,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                     closingWindowStartRect, closingWindowOriginalRect, startWindowCornerRadius) {
                 @Override
                 public void onUpdate(RectF currentRectF, float progress) {
+                    mFlightSize = Math.min(currentRectF.width(), currentRectF.height());
                     finalFloatingIconView.update(1f, currentRectF, progress, windowAlphaThreshold,
                             getCornerRadius(progress), false);
 
@@ -2331,6 +2331,8 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         @Nullable
         private RemoteAnimationTarget mClosingTarget;
         private RunnableList mOnWindowReleased;
+        /** Shortest side of the window, only if it goes to an icon. */
+        protected float mFlightSize;
 
         /**
          * Constructor for SpringAnimRunner
@@ -2406,6 +2408,11 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         }
 
         public float getCornerRadius(float progress) {
+            if (mFlightSize > 0) {
+                return WindowMotion.getClosingRadius(mFlightSize,
+                        Math.min(mWindowOriginalBounds.width(), mWindowOriginalBounds.height()),
+                        mStartRadius, progress);
+            }
             return Utilities.mapRange(progress, mStartRadius, mEndRadius);
         }
 

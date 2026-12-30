@@ -52,6 +52,7 @@ import com.android.quickstep.util.SurfaceTransaction.SurfaceProperties;
 import com.android.quickstep.util.TaskViewSimulator;
 import com.android.quickstep.util.TransformParams;
 import com.android.quickstep.util.TransformParams.BuilderProxy;
+import com.android.quickstep.util.WindowMotion;
 import com.android.quickstep.util.WindowSnapshot;
 import com.android.quickstep.util.WindowTrack;
 import com.android.quickstep.views.RecentsView;
@@ -471,6 +472,13 @@ public abstract class SwipeUpAnimationLogic implements
             if (!enableAdditionalHomeAnimations() || mTargetTaskView == null) {
                 mHomeToWindowPositionMap.mapRect(mWindowCurrentRect, currentRect);
                 mMatrix.setRectToRect(mCropRectF, mWindowCurrentRect, ScaleToFit.FILL);
+                if (mAnimationFactory.isAnimatingIntoIcon()) {
+                    float scale = mMatrix.mapRadius(1);
+                    cornerRadius = WindowMotion.getClosingRadius(
+                            Math.min(currentRect.width(), currentRect.height()),
+                            Math.min(mDp.widthPx, mDp.heightPx), mStartRadius * scale, progress)
+                            / scale;
+                }
                 mLocalTransformParams
                         .setTargetAlpha(alpha)
                         .setCornerRadius(cornerRadius);
