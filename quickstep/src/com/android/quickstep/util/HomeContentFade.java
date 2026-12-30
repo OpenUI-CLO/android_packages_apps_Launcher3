@@ -22,6 +22,7 @@ import static com.android.launcher3.LauncherState.OVERVIEW;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
+import android.os.SystemClock;
 import android.view.View;
 
 import androidx.annotation.Nullable;
@@ -43,9 +44,13 @@ public final class HomeContentFade extends AnimatorListenerAdapter
         implements StateListener<LauncherState>, ValueAnimator.AnimatorUpdateListener {
 
     private static final long DURATION_MS = 180;
+    /** Time for the next animation to take the alpha of a fade that its state has canceled. */
+    private static final long MAX_CANCELED_AGE_MS = 100;
 
     @Nullable
     private static HomeContentFade sRunning;
+    private static float sCanceledAlpha;
+    private static long sCanceledTime = -MAX_CANCELED_AGE_MS;
 
     private final QuickstepLauncher mLauncher;
     private final ArrayList<Item> mItems = new ArrayList<>();
@@ -56,6 +61,7 @@ public final class HomeContentFade extends AnimatorListenerAdapter
         mLauncher = launcher;
         launcher.getWorkspace().forEachVisiblePage(
                 page -> mItems.add(new Item(((CellLayout) page).getShortcutsAndWidgets())));
+        mItems.add(new Item(launcher.getWorkspace()));
         mItems.add(new Item(launcher.getHotseat()));
         mItems.add(new Item(launcher.getWorkspace().getPageIndicator()));
     }
@@ -74,13 +80,12 @@ public final class HomeContentFade extends AnimatorListenerAdapter
 
     /** Stops the fade and returns the alpha that the icons had, or 0 if it was not running. */
     public static float takeOverAlpha() {
-        HomeContentFade fade = sRunning;
-        if (fade == null) {
-            return 0;
+        if (sRunning != null) {
+            sRunning.mAnimator.cancel();
         }
-        float alpha = (float) fade.mAnimator.getAnimatedValue();
-        fade.mAnimator.cancel();
-        return alpha;
+        boolean isRecent = SystemClock.uptimeMillis() - sCanceledTime < MAX_CANCELED_AGE_MS;
+        sCanceledTime = -MAX_CANCELED_AGE_MS;
+        return isRecent ? sCanceledAlpha : 0;
     }
 
     private void start() {
@@ -108,6 +113,8 @@ public final class HomeContentFade extends AnimatorListenerAdapter
     @Override
     public void onAnimationCancel(Animator animation) {
         mCanceled = true;
+        sCanceledAlpha = (float) mAnimator.getAnimatedValue();
+        sCanceledTime = SystemClock.uptimeMillis();
     }
 
     @Override
@@ -116,43 +123,66 @@ public final class HomeContentFade extends AnimatorListenerAdapter
         if (sRunning == this) {
             sRunning = null;
         }
-        if (mCanceled) {
-            // The next state takes the alpha from here.
-            mItems.forEach(Item::resetScale);
+        mItems.forEach(Item::resetPlace);
+        if (!mCanceled) {
+            // Otherwise the next state takes the alpha and the visibility from here.
+            mItems.forEach(Item::resetVisibility);
         }
     }
 
+    /** A view that fades out, if it has to, without the place that the state gives it. */
     private static final class Item {
 
         private final View mView;
         private final float mFromAlpha;
         private final float mFromScale;
+        private final float mFromTranslationX;
+        private final float mFromTranslationY;
         private float mToAlpha;
+        private int mToVisibility;
         private float mToScale;
+        private float mToTranslationX;
+        private float mToTranslationY;
 
         Item(View view) {
             mView = view;
-            mFromAlpha = view.getAlpha();
+            mFromAlpha = view.getVisibility() == View.VISIBLE ? view.getAlpha() : 0;
             mFromScale = view.getScaleX();
+            mFromTranslationX = view.getTranslationX();
+            mFromTranslationY = view.getTranslationY();
         }
 
         void readTarget() {
             mToAlpha = mView.getAlpha();
+            mToVisibility = mView.getVisibility();
+            if (mFromAlpha > 0) {
+                mView.setVisibility(View.VISIBLE);
+            }
             mToScale = mView.getScaleX();
+            mToTranslationX = mView.getTranslationX();
+            mToTranslationY = mView.getTranslationY();
         }
 
         void apply(float weight) {
-            mView.setAlpha(mToAlpha + (mFromAlpha - mToAlpha) * weight);
-            setScale(mToScale + (mFromScale - mToScale) * weight);
+            setPlace(mFromScale, mFromTranslationX, mFromTranslationY);
+            if (mFromAlpha != mToAlpha) {
+                mView.setAlpha(mToAlpha + (mFromAlpha - mToAlpha) * weight);
+            }
         }
 
-        void resetScale() {
-            setScale(mToScale);
+        void resetPlace() {
+            setPlace(mToScale, mToTranslationX, mToTranslationY);
         }
 
-        private void setScale(float scale) {
+        void resetVisibility() {
+            mView.setVisibility(mToVisibility);
+        }
+
+        private void setPlace(float scale, float translationX, float translationY) {
             mView.setScaleX(scale);
             mView.setScaleY(scale);
+            mView.setTranslationX(translationX);
+            mView.setTranslationY(translationY);
         }
     }
 }

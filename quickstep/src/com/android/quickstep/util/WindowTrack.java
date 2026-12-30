@@ -142,8 +142,12 @@ public final class WindowTrack {
     public static OpeningTask findOpeningTask(TransitionInfo info) {
         TransitionInfo.Change app = null;
         TransitionInfo.Change home = null;
+        TransitionInfo.Change wallpaper = null;
         for (TransitionInfo.Change change : info.getChanges()) {
             if (change.getTaskInfo() == null) {
+                if (change.hasFlags(TransitionInfo.FLAG_IS_WALLPAPER)) {
+                    wallpaper = change;
+                }
                 continue;
             }
             if (change.getTaskInfo().getActivityType() == ACTIVITY_TYPE_HOME) {
@@ -160,7 +164,9 @@ public final class WindowTrack {
         }
         return new OpeningTask(app.getTaskInfo().taskId,
                 new SurfaceControl(app.getLeash(), "WindowTrack"),
-                new SurfaceControl(home.getLeash(), "WindowTrack"));
+                new SurfaceControl(home.getLeash(), "WindowTrack"),
+                wallpaper == null
+                        ? null : new SurfaceControl(wallpaper.getLeash(), "WindowTrack"));
     }
 
     private static boolean isOpeningMode(int mode) {
@@ -194,6 +200,9 @@ public final class WindowTrack {
         snapshot.applyTo(finishTransaction, held);
         if (task.home.isValid()) {
             finishTransaction.show(task.home);
+        }
+        if (task.wallpaper != null && task.wallpaper.isValid()) {
+            finishTransaction.show(task.wallpaper);
         }
         MAIN_EXECUTOR.getHandler().postDelayed(() -> {
             synchronized (WindowTrack.class) {
@@ -258,13 +267,17 @@ public final class WindowTrack {
         }
     }
 
-    /** Surfaces of a task that opens and of the home task under it. */
-    public record OpeningTask(int taskId, SurfaceControl app, SurfaceControl home) {
+    /** Surfaces of a task that opens, and of the home task and the wallpaper under it. */
+    public record OpeningTask(int taskId, SurfaceControl app, SurfaceControl home,
+            @Nullable SurfaceControl wallpaper) {
 
         /** Releases the references to the surfaces, not the surfaces. */
         public void release() {
             app.release();
             home.release();
+            if (wallpaper != null) {
+                wallpaper.release();
+            }
         }
     }
 
