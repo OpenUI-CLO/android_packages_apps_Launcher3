@@ -19,6 +19,8 @@ import static android.view.MotionEvent.ACTION_CANCEL;
 import static android.view.MotionEvent.ACTION_DOWN;
 import static android.view.MotionEvent.ACTION_UP;
 
+import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
+
 import android.content.Context;
 import android.util.Log;
 import android.view.InputEvent;
@@ -40,6 +42,11 @@ import java.util.function.Supplier;
 public class InputConsumerProxy {
 
     private static final String TAG = "InputConsumerProxy";
+
+    private static final long HANDOVER_DELAY_MS = 150;
+
+    /** The one that listens to the controller. */
+    private static @Nullable InputConsumerProxy sEnabledProxy;
 
     private final Context mContext;
     private final Supplier<Integer> mRotationSupplier;
@@ -71,10 +78,14 @@ public class InputConsumerProxy {
         if (mDestroyed) {
             return;
         }
+        sEnabledProxy = this;
         mInputConsumerController.setInputListener(this::onInputConsumerEvent);
     }
 
     private boolean onInputConsumerEvent(InputEvent ev) {
+        if (mDestroyed) {
+            return false;
+        }
         if (ev instanceof MotionEvent) {
             MotionEvent event = (MotionEvent) ev;
             int action = event.getActionMasked();
@@ -152,7 +163,18 @@ public class InputConsumerProxy {
         }
         mDestroyPending = false;
         mDestroyed = true;
-        mInputConsumerController.setInputListener(null);
+        if (sEnabledProxy == this) {
+            sEnabledProxy = null;
+            mInputConsumerController.setInputListener(null);
+        }
+    }
+
+    /**
+     * The system takes a few frames to remove the input consumer after the transition finishes.
+     * Keep listening until then, or the touches of those frames are lost.
+     */
+    public void destroyAfterHandover() {
+        MAIN_EXECUTOR.getHandler().postDelayed(this::destroy, HANDOVER_DELAY_MS);
     }
 
     /** Sets mOnToudhCownCallback = null. */

@@ -2207,7 +2207,11 @@ public abstract class AbsSwipeUpHandler<
 
     private void invalidateHandler() {
         if (!mContainerInterface.isInLiveTileMode() || mGestureState.getEndTarget() != RECENTS) {
-            mInputConsumerProxy.destroy();
+            if (mGestureState.getEndTarget() == HOME) {
+                mInputConsumerProxy.destroyAfterHandover();
+            } else {
+                mInputConsumerProxy.destroy();
+            }
             mTaskAnimationManager.setLiveTileCleanUpHandler(null);
         }
         mInputConsumerProxy.unregisterOnTouchDownCallback();
