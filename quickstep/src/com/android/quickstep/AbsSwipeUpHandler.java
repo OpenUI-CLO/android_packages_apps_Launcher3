@@ -137,6 +137,7 @@ import com.android.launcher3.util.WindowBounds;
 import com.android.quickstep.GestureState.GestureEndTarget;
 import com.android.quickstep.RemoteTargetGluer.RemoteTargetHandle;
 import com.android.quickstep.fallback.window.RecentsWindowFlags;
+import com.android.quickstep.inputconsumers.HomeReturnInputConsumer;
 import com.android.quickstep.util.ActiveGestureErrorDetector;
 import com.android.quickstep.util.ActiveGestureLog;
 import com.android.quickstep.util.ActiveGestureProtoLogProxy;
@@ -2209,6 +2210,7 @@ public abstract class AbsSwipeUpHandler<
         if (!mContainerInterface.isInLiveTileMode() || mGestureState.getEndTarget() != RECENTS) {
             if (mGestureState.getEndTarget() == HOME) {
                 mInputConsumerProxy.destroyAfterHandover();
+                HomeReturnInputConsumer.onReturnToHome();
             } else {
                 mInputConsumerProxy.destroy();
             }

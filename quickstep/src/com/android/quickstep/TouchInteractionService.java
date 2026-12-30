@@ -83,6 +83,7 @@ import com.android.launcher3.taskbar.bubbles.BubbleControllers;
 import com.android.launcher3.testing.TestLogging;
 import com.android.launcher3.testing.shared.ResourceUtils;
 import com.android.launcher3.testing.shared.TestProtocol;
+import com.android.launcher3.uioverrides.QuickstepLauncher;
 import com.android.launcher3.util.DisplayController;
 import com.android.launcher3.util.LockedUserState;
 import com.android.launcher3.util.MSDLPlayerWrapper;
@@ -97,7 +98,9 @@ import com.android.quickstep.fallback.window.RecentsDisplayModel;
 import com.android.quickstep.fallback.window.RecentsDisplayModel.RecentsDisplayResource;
 import com.android.quickstep.fallback.window.RecentsWindowSwipeHandler;
 import com.android.quickstep.inputconsumers.BubbleBarInputConsumer;
+import com.android.quickstep.inputconsumers.HomeReturnInputConsumer;
 import com.android.quickstep.inputconsumers.OneHandedModeInputConsumer;
+import com.android.quickstep.inputconsumers.OverviewInputConsumer;
 import com.android.quickstep.util.ActiveGestureLog;
 import com.android.quickstep.util.ActiveGestureLog.CompoundString;
 import com.android.quickstep.util.ActiveGestureProtoLogProxy;
@@ -984,7 +987,7 @@ public class TouchInteractionService extends Service {
                         mDeviceState,
                         InputConsumer.createNoOpInputConsumer(displayId), inputMonitorCompat);
             } else {
-                mUncheckedConsumer = InputConsumer.createNoOpInputConsumer(displayId);
+                mUncheckedConsumer = createHomeReturnInputConsumer(displayId, event);
             }
         } else {
             // Other events
@@ -1045,6 +1048,23 @@ public class TouchInteractionService extends Service {
             reset(displayId);
         }
         traceToken.close();
+    }
+
+    private InputConsumer createHomeReturnInputConsumer(int displayId, MotionEvent event) {
+        QuickstepLauncher launcher = QuickstepLauncher.ACTIVITY_TRACKER.getCreatedContext();
+        if (event.getActionMasked() != ACTION_DOWN || displayId != Display.DEFAULT_DISPLAY
+                || !HomeReturnInputConsumer.isNeeded(launcher, event)
+                || !mDeviceState.canStartSystemGesture()) {
+            return createNoOpInputConsumer(displayId);
+        }
+        GestureState gestureState = createGestureState(
+                displayId, mGestureState, getTrackpadGestureType(event));
+        if (gestureState.getContainerInterface().getCreatedContainer() != launcher) {
+            return createNoOpInputConsumer(displayId);
+        }
+        return new HomeReturnInputConsumer(displayId, new OverviewInputConsumer<>(
+                gestureState, launcher, getInputMonitorCompat(displayId),
+                true /* startingInActivityBounds */));
     }
 
     private boolean isHoverActionWithoutConsumer(MotionEvent event) {

@@ -30,6 +30,7 @@ import android.view.MotionEvent;
 import androidx.annotation.Nullable;
 
 import com.android.quickstep.InputConsumer;
+import com.android.quickstep.inputconsumers.HomeReturnInputConsumer;
 import com.android.quickstep.SimpleOrientationTouchTransformer;
 import com.android.systemui.shared.system.InputConsumerController;
 
@@ -124,6 +125,7 @@ public class InputConsumerProxy {
         final int viewRotation = mRotationSupplier.get();
         final boolean needTransform = viewRotation != ev.getSurfaceRotation();
         if (action == ACTION_DOWN) {
+            HomeReturnInputConsumer.onHomeTouch(ev);
             mTouchInProgress = true;
             if (needTransform) {
                 touchTransformer.updateTouchingOrientation(viewRotation);
