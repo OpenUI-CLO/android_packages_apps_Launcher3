@@ -499,12 +499,17 @@ public abstract class SwipeUpAnimationLogic implements
                         mLocalTransformParams.createSurfaceParams(this));
             } else {
                 SurfaceTransaction transaction = null;
-                if (snapshot.isFirstUpdate()) {
+                boolean isFirstUpdate = snapshot.isFirstUpdate();
+                if (isFirstUpdate) {
                     mLocalTransformParams.setTargetAlpha(0);
                     transaction = mLocalTransformParams.createSurfaceParams(this);
                 }
                 snapshot.update(transaction, mMatrix, mCropRect, alpha,
                         mLocalTransformParams.getCornerRadius());
+                if (isFirstUpdate) {
+                    // The window goes on by itself: launcher is already in its home state.
+                    mHomeAnim.getAnimationPlayer().end();
+                }
             }
 
             mAnimationFactory.update(
