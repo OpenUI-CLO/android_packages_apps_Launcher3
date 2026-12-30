@@ -122,6 +122,7 @@ public class TaskStackTouchController<CONTAINER extends Context & RecentsViewCon
     private float mDownY;
     private float mLastY;
     private float mDragStartY;
+    private int mPointerId;
     private float mGather;
     private float mOffset;
     private float mExitOffset;
@@ -148,6 +149,7 @@ public class TaskStackTouchController<CONTAINER extends Context & RecentsViewCon
     public boolean onControllerInterceptTouchEvent(MotionEvent ev) {
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
+                mPointerId = ev.getPointerId(0);
                 if (mState == STATE_CLEARING) {
                     return true;
                 }
@@ -188,13 +190,26 @@ public class TaskStackTouchController<CONTAINER extends Context & RecentsViewCon
             return mState == STATE_CLEARING;
         }
         mVelocityTracker.addMovement(ev);
+        int pointerIndex = ev.findPointerIndex(mPointerId);
+        if (pointerIndex < 0) {
+            spread(0);
+            return true;
+        }
         switch (ev.getActionMasked()) {
             case MotionEvent.ACTION_MOVE:
-                drag(ev.getY() - mDragStartY);
+                drag(ev.getY(pointerIndex) - mDragStartY);
+                break;
+            case MotionEvent.ACTION_POINTER_UP:
+                if (ev.getActionIndex() == pointerIndex) {
+                    // Go on with another finger, from where the stack is.
+                    int newIndex = pointerIndex == 0 ? 1 : 0;
+                    mPointerId = ev.getPointerId(newIndex);
+                    mDragStartY += ev.getY(newIndex) - ev.getY(pointerIndex);
+                }
                 break;
             case MotionEvent.ACTION_UP:
                 mVelocityTracker.computeCurrentVelocity(1000);
-                release(mVelocityTracker.getYVelocity());
+                release(mVelocityTracker.getYVelocity(mPointerId));
                 break;
             case MotionEvent.ACTION_CANCEL:
                 spread(0);
