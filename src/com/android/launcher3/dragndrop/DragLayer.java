@@ -33,6 +33,7 @@ import android.animation.TypeEvaluator;
 import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Canvas;
+import android.graphics.Matrix;
 import android.graphics.Rect;
 import android.util.AttributeSet;
 import android.view.KeyEvent;
@@ -48,6 +49,7 @@ import com.android.app.animation.Interpolators;
 import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.DropTargetBar;
 import com.android.launcher3.Launcher;
+import com.android.launcher3.LauncherState;
 import com.android.launcher3.R;
 import com.android.launcher3.ShortcutAndWidgetContainer;
 import com.android.launcher3.ShortcutAndWidgetContainer.TranslationProvider;
@@ -129,6 +131,35 @@ public class DragLayer extends BaseDragLayer<Launcher> implements LauncherOverla
 
     public ViewGroupFocusHelper getFocusIndicatorHelper() {
         return mFocusIndicatorHelper;
+    }
+
+    @Override
+    public boolean proxyTouchEvent(MotionEvent ev, boolean allowViewDispatch) {
+        MotionEvent mapped = mapToRestingWorkspace(ev);
+        boolean result = super.proxyTouchEvent(mapped, allowViewDispatch);
+        if (mapped != ev) {
+            mapped.recycle();
+        }
+        return result;
+    }
+
+    /**
+     * While the workspace grows to its size on the way home, a touch counts for the icon that will
+     * be there, so that a quick tap is not lost between the icons.
+     */
+    private MotionEvent mapToRestingWorkspace(MotionEvent ev) {
+        Workspace<?> workspace = mContainer.getWorkspace();
+        float scale = workspace == null ? 1 : workspace.getScaleX();
+        if (scale >= 1 || scale <= 0 || !mContainer.isInState(LauncherState.NORMAL)
+                || mContainer.getHotseat().getScaleX() != scale) {
+            return ev;
+        }
+        Matrix matrix = new Matrix();
+        matrix.setScale(scale, scale, workspace.getLeft() + workspace.getPivotX(),
+                workspace.getTop() + workspace.getPivotY());
+        MotionEvent mapped = MotionEvent.obtain(ev);
+        mapped.transform(matrix);
+        return mapped;
     }
 
     @Override
@@ -229,7 +260,12 @@ public class DragLayer extends BaseDragLayer<Launcher> implements LauncherOverla
     public boolean dispatchTouchEvent(MotionEvent ev) {
         ev.offsetLocation(getTranslationX(), 0);
         try {
-            return super.dispatchTouchEvent(ev);
+            MotionEvent mapped = mapToRestingWorkspace(ev);
+            boolean result = super.dispatchTouchEvent(mapped);
+            if (mapped != ev) {
+                mapped.recycle();
+            }
+            return result;
         } finally {
             ev.offsetLocation(-getTranslationX(), 0);
         }
