@@ -6799,6 +6799,8 @@ public abstract class RecentsView<
         Log.d(TAG, "cleanupRemoteTargets - mRemoteTargetHandles: " + Arrays.toString(
                 mRemoteTargetHandles));
         mRemoteTargetHandles = null;
+        // The blur goes back behind launcher, the window it was behind is about to go away.
+        mBlurUtils.setDrawBelowRecents(false, null /* remoteTargetHandles */);
     }
 
     /**
