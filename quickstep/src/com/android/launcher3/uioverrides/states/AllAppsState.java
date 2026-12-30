@@ -20,6 +20,7 @@ import static com.android.launcher3.Flags.enableScalingRevealHomeAnimation;
 import static com.android.launcher3.logging.StatsLogManager.LAUNCHER_STATE_ALLAPPS;
 
 import android.content.Context;
+import android.view.WindowManager;
 
 import com.android.internal.jank.Cuj;
 import com.android.launcher3.DeviceProfile;
@@ -206,11 +207,13 @@ public class AllAppsState extends LauncherState {
 
     @Override
     public int getWorkspaceScrimColor(Launcher launcher) {
+        WindowManager wm = launcher.getSystemService(WindowManager.class);
+        boolean blurEnabled = wm != null && wm.isCrossWindowBlurEnabled();
+        if (blurEnabled || Flags.allAppsBlur()) {
+            return Themes.getAttrColor(launcher, R.attr.allAppsScrimColorOverBlur);
+        }
         if (!launcher.getDeviceProfile().shouldShowAllAppsOnSheet()) {
             return Themes.getAttrColor(launcher, R.attr.allAppsScrimColor);
-        }
-        if (Flags.allAppsBlur()) {
-            return Themes.getAttrColor(launcher, R.attr.allAppsScrimColorOverBlur);
         }
         return launcher.getResources().getColor(R.color.widgets_picker_scrim);
     }

@@ -36,6 +36,7 @@ import static com.android.launcher3.states.StateAnimationConfig.ANIM_WORKSPACE_F
 import static com.android.launcher3.states.StateAnimationConfig.ANIM_WORKSPACE_SCALE;
 
 import android.view.MotionEvent;
+import android.view.WindowManager;
 import android.view.animation.Interpolator;
 
 import com.android.app.animation.Interpolators;
@@ -209,7 +210,8 @@ public class AllAppsSwipeController extends AbstractStateChangeTouchController {
             }
             config.setInterpolator(ANIM_WORKSPACE_SCALE, DECELERATED_EASE);
             config.setInterpolator(ANIM_DEPTH, DECELERATED_EASE);
-            if (Flags.allAppsBlur()) {
+            WindowManager wm = launcher.getSystemService(WindowManager.class);
+            if (Flags.allAppsBlur() || (wm != null && wm.isCrossWindowBlurEnabled())) {
                 if (!config.isUserControlled()) {
                     config.setInterpolator(ANIM_DEPTH, EMPHASIZED_DECELERATE);
                 }
@@ -264,7 +266,8 @@ public class AllAppsSwipeController extends AbstractStateChangeTouchController {
             }
             config.setInterpolator(ANIM_WORKSPACE_SCALE, DECELERATED_EASE);
             config.setInterpolator(ANIM_DEPTH, DECELERATED_EASE);
-            if (Flags.allAppsBlur()) {
+            WindowManager wm = launcher.getSystemService(WindowManager.class);
+            if (Flags.allAppsBlur() || (wm != null && wm.isCrossWindowBlurEnabled())) {
                 config.setInterpolator(ANIM_DEPTH, LINEAR);
                 config.setInterpolator(ANIM_WORKSPACE_FADE,
                         clampToProgress(LINEAR, 0, ALL_APPS_SCRIM_VISIBLE_THRESHOLD));

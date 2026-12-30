@@ -110,7 +110,7 @@ public class BaseDepthController {
 
     public BaseDepthController(Launcher activity) {
         mLauncher = activity;
-        if (Flags.allAppsBlur()) {
+        if (Flags.allAppsBlur() || BlurUtils.supportsBlursOnWindows()) {
             mMaxBlurRadius = activity.getResources().getDimensionPixelSize(
                     R.dimen.max_depth_blur_radius_enhanced);
         } else {
@@ -122,7 +122,7 @@ public class BaseDepthController {
                 new MultiPropertyFactory<>(this, DEPTH, DEPTH_INDEX_COUNT, Float::max);
         stateDepth = depthProperty.get(DEPTH_INDEX_STATE_TRANSITION);
         widgetDepth = depthProperty.get(DEPTH_INDEX_WIDGET);
-        if (enableOverviewBackgroundWallpaperBlur()) {
+        if (enableOverviewBackgroundWallpaperBlur() || BlurUtils.supportsBlursOnWindows()) {
             mBlurSurface = new SurfaceControl.Builder()
                     .setName("Overview Blur")
                     .setHidden(false)
@@ -190,7 +190,8 @@ public class BaseDepthController {
                 ? 0 : (int) (blurAmount * mMaxBlurRadius);
 
         SurfaceControl.Transaction transaction = new SurfaceControl.Transaction();
-        if (enableOverviewBackgroundWallpaperBlur() && mBlurSurface != null) {
+        if ((enableOverviewBackgroundWallpaperBlur() || BlurUtils.supportsBlursOnWindows())
+                && mBlurSurface != null) {
             // Reparent to launcher for full screen blur.
             transaction.setBackgroundBlurRadius(mBlurSurface, mCurrentBlur)
                     .reparent(mBlurSurface, mBaseSurface);

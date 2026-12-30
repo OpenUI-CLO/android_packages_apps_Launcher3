@@ -43,9 +43,9 @@ import com.android.systemui.shared.system.BlurUtils;
  */
 public class OverviewState extends LauncherState {
 
-    private static final int OVERVIEW_SLIDE_IN_DURATION = 380;
-    private static final int OVERVIEW_POP_IN_DURATION = 250;
-    private static final int OVERVIEW_EXIT_DURATION = 250;
+    private static final int OVERVIEW_SLIDE_IN_DURATION = 320;
+    private static final int OVERVIEW_POP_IN_DURATION = 220;
+    private static final int OVERVIEW_EXIT_DURATION = 220;
 
     protected static final Rect sTempRect = new Rect();
 
@@ -160,7 +160,7 @@ public class OverviewState extends LauncherState {
 
     @Override
     public int getWorkspaceScrimColor(Launcher launcher) {
-        return enableOverviewBackgroundWallpaperBlur() && BlurUtils.supportsBlursOnWindows()
+        return BlurUtils.supportsBlursOnWindows()
                 ? Themes.getAttrColor(launcher, R.attr.overviewScrimColorOverBlur)
                 : Themes.getAttrColor(launcher, R.attr.overviewScrimColor);
     }

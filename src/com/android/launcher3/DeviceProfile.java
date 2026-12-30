@@ -510,8 +510,8 @@ public class DeviceProfile {
         bottomSheetCloseDuration = res.getInteger(R.integer.config_bottomSheetCloseDuration);
         if (shouldShowAllAppsOnSheet()) {
             bottomSheetWorkspaceScale = workspaceContentScale;
-            if (Flags.allAppsBlur()) {
-                bottomSheetDepth = 2f;
+            if (Flags.allAppsBlur() || isPhone) {
+                bottomSheetDepth = 1f;
             } else if (isMultiDisplay) {
                 // TODO(b/259893832): Revert to use maxWallpaperScale to calculate bottomSheetDepth
                 // when screen recorder bug is fixed.

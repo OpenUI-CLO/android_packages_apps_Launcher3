@@ -57,6 +57,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.RelativeLayout;
 
@@ -198,7 +199,10 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
         mActivityContext = ActivityContext.lookupContext(context);
         mAllAppsStore = new AllAppsStore<>(mActivityContext);
 
-        mScrimColor = Themes.getAttrColor(context, R.attr.allAppsScrimColor);
+        WindowManager wm = context.getSystemService(WindowManager.class);
+        boolean blurEnabled = Flags.allAppsBlur() || (wm != null && wm.isCrossWindowBlurEnabled());
+        mScrimColor = Themes.getAttrColor(context,
+                blurEnabled ? R.attr.allAppsScrimColorOverBlur : R.attr.allAppsScrimColor);
         mHeaderThreshold = getResources().getDimensionPixelSize(
                 R.dimen.dynamic_grid_cell_border_spacing);
         mHeaderProtectionColor = Themes.getAttrColor(context, R.attr.allappsHeaderProtectionColor);
@@ -312,13 +316,10 @@ public class ActivityAllAppsContainerView<T extends Context & ActivityContext>
                 0,
                 0 // Bottom left
         };
-        if (Flags.allAppsBlur()) {
-            int resId = Utilities.isDarkTheme(getContext())
-                    ? android.R.color.system_accent1_800 : android.R.color.system_accent1_100;
-            int layerAbove = ColorUtils.setAlphaComponent(getResources().getColor(resId, null),
-                    (int) (0.4f * 255));
-            int layerBelow = ColorUtils.setAlphaComponent(Color.WHITE, (int) (0.1f * 255));
-            mBottomSheetBackgroundColor = ColorUtils.compositeColors(layerAbove, layerBelow);
+        WindowManager wmSheet = getContext().getSystemService(WindowManager.class);
+        if (Flags.allAppsBlur() || (wmSheet != null && wmSheet.isCrossWindowBlurEnabled())) {
+            mBottomSheetBackgroundColor = Themes.getAttrColor(getContext(),
+                    R.attr.allAppsScrimColorOverBlur);
         } else {
             mBottomSheetBackgroundColor = getContext().getColor(R.color.materialColorSurfaceDim);
         }
