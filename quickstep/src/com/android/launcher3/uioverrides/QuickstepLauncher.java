@@ -60,6 +60,7 @@ import static com.android.launcher3.testing.shared.TestProtocol.OVERVIEW_STATE_O
 import static com.android.launcher3.testing.shared.TestProtocol.QUICK_SWITCH_STATE_ORDINAL;
 import static com.android.launcher3.util.DisplayController.CHANGE_ACTIVE_SCREEN;
 import static com.android.launcher3.util.DisplayController.CHANGE_NAVIGATION_MODE;
+import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR;
 import static com.android.quickstep.util.AnimUtils.completeRunnableListCallback;
 import static com.android.quickstep.util.SplitAnimationTimings.TABLET_HOME_TO_SPLIT;
@@ -234,6 +235,10 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
 
     private FixedContainerItems mAllAppsPredictions;
     private HotseatPredictionController mHotseatPredictionController;
+
+    private static final long MAX_LAUNCH_DELAY_MS = 600;
+    @Nullable
+    private RunnableList mPendingLaunches;
     private DepthController mDepthController;
     private QuickstepTransitionManager mAppTransitionManager;
 
@@ -409,8 +414,49 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
         onStateOrResumeChanging(false /* inTransition */);
     }
 
+    /**
+     * To be called when the user is sent home by a gesture. If an app is launched before the system
+     * finishes that transition both get mixed, and the screen goes black: launches wait for it.
+     *
+     * @return to be called when the transition is finished.
+     */
+    public Runnable onGoingHome() {
+        RunnableList pendingLaunches = new RunnableList();
+        mPendingLaunches = pendingLaunches;
+        Runnable onFinished = () -> {
+            if (mPendingLaunches == pendingLaunches) {
+                mPendingLaunches = null;
+            }
+            pendingLaunches.executeAllAndDestroy();
+        };
+        // Do not keep them forever if the transition gets lost.
+        MAIN_EXECUTOR.getHandler().postDelayed(onFinished, MAX_LAUNCH_DELAY_MS);
+        return onFinished;
+    }
+
+    /** Runs it now, or as soon as an app can be launched. */
+    public void runWhenHome(Runnable launch) {
+        if (mPendingLaunches == null) {
+            launch.run();
+        } else {
+            mPendingLaunches.add(launch);
+        }
+    }
+
     @Override
     public RunnableList startActivitySafely(View v, Intent intent, ItemInfo item) {
+        if (mPendingLaunches != null) {
+            RunnableList result = new RunnableList();
+            mPendingLaunches.add(() -> {
+                RunnableList actualResult = startActivitySafely(v, intent, item);
+                if (actualResult != null) {
+                    actualResult.add(result::executeAllAndDestroy);
+                } else {
+                    result.executeAllAndDestroy();
+                }
+            });
+            return result;
+        }
         // Only pause is taskbar controller is not present until the transition (if it exists) ends
         mHotseatPredictionController.setPauseUIUpdate(getTaskbarUIController() == null);
         PredictionRowView<?> predictionRowView =

@@ -1768,6 +1768,10 @@ public abstract class AbsSwipeUpHandler<
                 windowAnimation.start(mContext, dp, velocityPxPerMs);
                 mRunningWindowAnim[i] = RunningWindowAnim.wrap(windowAnimation);
             }
+            if (mContainer instanceof QuickstepLauncher launcher) {
+                Runnable onHome = launcher.onGoingHome();
+                mStateCallback.runOnceAtState(STATE_CURRENT_TASK_FINISHED, onHome);
+            }
             replaceHomeWindowWithSnapshot();
             homeAnimFactory.setSwipeVelocity(velocityPxPerMs.y);
             homeAnimFactory.playAtomicAnimation(velocityPxPerMs.y);

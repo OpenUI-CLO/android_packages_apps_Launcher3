@@ -70,6 +70,13 @@ class QuickstepInteractionHandler implements RemoteViews.InteractionHandler,
             mLauncher.handleIncorrectSplitTargetSelection();
             return true;
         }
+        mLauncher.runWhenHome(() -> launch(hostView, view, pendingIntent, remoteResponse));
+        return true;
+    }
+
+    @SuppressWarnings("NewApi")
+    private void launch(LauncherAppWidgetHostView hostView, View view, PendingIntent pendingIntent,
+            RemoteViews.RemoteResponse remoteResponse) {
         Pair<Intent, ActivityOptions> options = remoteResponse.getLaunchOptions(view);
         ActivityOptionsWrapper activityOptions = mLauncher.getAppTransitionManager()
                 .getActivityLaunchOptions(hostView, (ItemInfo) hostView.getTag());
@@ -94,7 +101,7 @@ class QuickstepInteractionHandler implements RemoteViews.InteractionHandler,
         if (pendingIntent.isActivity()) {
             logAppLaunch(hostView.getTag());
         }
-        return RemoteViews.startPendingIntent(hostView, pendingIntent, options);
+        RemoteViews.startPendingIntent(hostView, pendingIntent, options);
     }
 
     /**
