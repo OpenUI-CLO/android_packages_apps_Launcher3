@@ -31,6 +31,7 @@ import com.android.launcher3.uioverrides.QuickstepLauncher;
 import com.android.quickstep.InputConsumer;
 
 import java.util.ArrayList;
+import java.util.function.BooleanSupplier;
 
 /**
  * Gives home the touches made while the window of an app is still closing over it. The system
@@ -43,19 +44,30 @@ public class HomeReturnInputConsumer implements InputConsumer {
     private static final long RETURN_DURATION_MS = 350;
     /** Time for home to get the touch by itself. */
     private static final long OWN_TOUCH_DELAY_MS = 16;
+    /** Time for launcher to know that the app is closing, if the touch came first. */
+    private static final long MAX_DECISION_DELAY_MS = 80;
 
     private static long sReturnTime = -RETURN_DURATION_MS;
     private static long sLastHomeDownTime = -1;
 
+    private final QuickstepLauncher mLauncher;
     private final int mDisplayId;
+    private final BooleanSupplier mIsHomeCovered;
     private final InputConsumer mHomeConsumer;
     private final ArrayList<MotionEvent> mPendingEvents = new ArrayList<>();
     private boolean mIsDecided;
     private boolean mIsForHome;
 
-    /** @param homeConsumer sends the events to home and takes them from the other windows */
-    public HomeReturnInputConsumer(int displayId, InputConsumer homeConsumer) {
+    /**
+     * @param isHomeCovered whether a window of the system, such as the notification shade, is over
+     *                      home and gets its touches
+     * @param homeConsumer sends the events to home and takes them from the other windows
+     */
+    public HomeReturnInputConsumer(QuickstepLauncher launcher, int displayId,
+            BooleanSupplier isHomeCovered, InputConsumer homeConsumer) {
+        mLauncher = launcher;
         mDisplayId = displayId;
+        mIsHomeCovered = isHomeCovered;
         mHomeConsumer = homeConsumer;
     }
 
@@ -76,10 +88,19 @@ public class HomeReturnInputConsumer implements InputConsumer {
         }
     }
 
-    /** Whether a touch may be lost if this consumer does not look after it. */
-    public static boolean isNeeded(@Nullable QuickstepLauncher launcher, MotionEvent ev) {
-        if (SystemClock.uptimeMillis() - sReturnTime >= RETURN_DURATION_MS
-                || launcher == null || !launcher.isStarted()) {
+    private static boolean isReturning() {
+        return SystemClock.uptimeMillis() - sReturnTime < RETURN_DURATION_MS;
+    }
+
+    /**
+     * Whether a touch may be lost if this consumer does not look after it.
+     *
+     * @param isHomeOnTop whether home is already the top task, even if its window is not
+     */
+    public static boolean isNeeded(@Nullable QuickstepLauncher launcher, MotionEvent ev,
+            boolean isHomeOnTop) {
+        if (launcher == null || launcher.hasWindowFocus() && !isReturning()
+                || !launcher.isStarted() && !isHomeOnTop) {
             return false;
         }
         WindowInsets insets = launcher.getRootView().getRootWindowInsets();
@@ -119,8 +140,15 @@ public class HomeReturnInputConsumer implements InputConsumer {
     }
 
     private void decide(long downTime) {
+        boolean isLost = sLastHomeDownTime != downTime;
+        if (isLost && !isReturning()
+                && SystemClock.uptimeMillis() - downTime < MAX_DECISION_DELAY_MS) {
+            MAIN_EXECUTOR.getHandler().postDelayed(() -> decide(downTime), OWN_TOUCH_DELAY_MS);
+            return;
+        }
         mIsDecided = true;
-        mIsForHome = sLastHomeDownTime != downTime;
+        mIsForHome = isLost && isReturning() && mLauncher.isStarted()
+                && !mIsHomeCovered.getAsBoolean();
         for (MotionEvent ev : mPendingEvents) {
             if (mIsForHome) {
                 mHomeConsumer.onMotionEvent(ev);

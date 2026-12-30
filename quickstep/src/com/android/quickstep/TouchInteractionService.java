@@ -39,6 +39,10 @@ import static com.android.quickstep.InputConsumer.createNoOpInputConsumer;
 import static com.android.quickstep.InputConsumerUtils.newConsumer;
 import static com.android.quickstep.InputConsumerUtils.tryCreateAssistantInputConsumer;
 import static com.android.systemui.shared.system.ActivityManagerWrapper.CLOSE_SYSTEM_WINDOWS_REASON_RECENTS;
+import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_DIALOG_SHOWING;
+import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_NOTIFICATION_PANEL_EXPANDED;
+import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_NOTIFICATION_PANEL_VISIBLE;
+import static com.android.systemui.shared.system.QuickStepContract.SYSUI_STATE_QUICK_SETTINGS_EXPANDED;
 
 import android.app.PendingIntent;
 import android.app.Service;
@@ -1053,7 +1057,9 @@ public class TouchInteractionService extends Service {
     private InputConsumer createHomeReturnInputConsumer(int displayId, MotionEvent event) {
         QuickstepLauncher launcher = QuickstepLauncher.ACTIVITY_TRACKER.getCreatedContext();
         if (event.getActionMasked() != ACTION_DOWN || displayId != Display.DEFAULT_DISPLAY
-                || !HomeReturnInputConsumer.isNeeded(launcher, event)
+                || !HomeReturnInputConsumer.isNeeded(launcher, event,
+                        TopTaskTracker.INSTANCE.get(this).getCachedTopTask(
+                                false /* filterOnlyVisibleRecents */, displayId).isHomeTask())
                 || !mDeviceState.canStartSystemGesture()) {
             return createNoOpInputConsumer(displayId);
         }
@@ -1062,7 +1068,12 @@ public class TouchInteractionService extends Service {
         if (gestureState.getContainerInterface().getCreatedContainer() != launcher) {
             return createNoOpInputConsumer(displayId);
         }
-        return new HomeReturnInputConsumer(displayId, new OverviewInputConsumer<>(
+        return new HomeReturnInputConsumer(launcher, displayId,
+                () -> (mDeviceState.getSysuiStateFlag() & (SYSUI_STATE_NOTIFICATION_PANEL_VISIBLE
+                        | SYSUI_STATE_NOTIFICATION_PANEL_EXPANDED
+                        | SYSUI_STATE_QUICK_SETTINGS_EXPANDED
+                        | SYSUI_STATE_DIALOG_SHOWING)) != 0,
+                new OverviewInputConsumer<>(
                 gestureState, launcher, getInputMonitorCompat(displayId),
                 true /* startingInActivityBounds */));
     }
