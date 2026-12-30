@@ -21,6 +21,7 @@ import android.content.Context;
 import android.util.AttributeSet;
 
 import com.android.launcher3.statemanager.StatefulContainer;
+import com.android.launcher3.uioverrides.touchcontrollers.TaskStackTouchController;
 import com.android.launcher3.uioverrides.touchcontrollers.TaskViewDismissTouchController;
 import com.android.launcher3.uioverrides.touchcontrollers.TaskViewLaunchTouchController;
 import com.android.launcher3.uioverrides.touchcontrollers.TaskViewRecentsTouchContext;
@@ -57,6 +58,8 @@ public class RecentsDragLayer<T extends Context & RecentsViewContainer
     public void recreateControllers() {
         mControllers = enableExpressiveDismissTaskMotion()
                 ? new TouchController[]{
+                        new TaskStackTouchController<>(mContainer,
+                                mTaskViewRecentsTouchContext),
                         new TaskViewLaunchTouchController<>(mContainer,
                                 mTaskViewRecentsTouchContext),
                         new TaskViewDismissTouchController<>(mContainer,
@@ -64,6 +67,8 @@ public class RecentsDragLayer<T extends Context & RecentsViewContainer
                         new FallbackNavBarTouchController(mContainer)
                 }
                 : new TouchController[]{
+                        new TaskStackTouchController<>(mContainer,
+                                mTaskViewRecentsTouchContext),
                         new TaskViewTouchControllerDeprecated<>(mContainer,
                                 mTaskViewRecentsTouchContext),
                         new FallbackNavBarTouchController(mContainer)

@@ -149,6 +149,7 @@ import com.android.launcher3.uioverrides.touchcontrollers.NoButtonQuickSwitchTou
 import com.android.launcher3.uioverrides.touchcontrollers.PortraitStatesTouchController;
 import com.android.launcher3.uioverrides.touchcontrollers.QuickSwitchTouchController;
 import com.android.launcher3.uioverrides.touchcontrollers.StatusBarTouchController;
+import com.android.launcher3.uioverrides.touchcontrollers.TaskStackTouchController;
 import com.android.launcher3.uioverrides.touchcontrollers.TaskViewDismissTouchController;
 import com.android.launcher3.uioverrides.touchcontrollers.TaskViewLaunchTouchController;
 import com.android.launcher3.uioverrides.touchcontrollers.TaskViewRecentsTouchContext;
@@ -686,6 +687,7 @@ public class QuickstepLauncher extends Launcher implements RecentsViewContainer,
             list.add(new StatusBarTouchController(this));
         }
 
+        list.add(new TaskStackTouchController<>(this, mTaskViewRecentsTouchContext));
         if (enableExpressiveDismissTaskMotion()) {
             list.add(new TaskViewLaunchTouchController<>(this, mTaskViewRecentsTouchContext));
             list.add(new TaskViewDismissTouchController<>(this, mTaskViewRecentsTouchContext));

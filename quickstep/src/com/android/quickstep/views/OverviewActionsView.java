@@ -134,9 +134,6 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
     protected T mCallbacks;
 
     @Nullable
-    private OnClickListener mClearAllListener;
-
-    @Nullable
     protected DeviceProfile mDp;
     private final Rect mTaskSize = new Rect();
     private boolean mIsGroupedTask = false;
@@ -187,15 +184,6 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
         mSplitButton = findViewById(R.id.action_split);
         mSplitButton.setOnClickListener(this);
         mSaveAppPairButton.setOnClickListener(this);
-        View clearAllButton = findViewById(R.id.action_clear_all);
-        if (clearAllButton != null) {
-            clearAllButton.setOnClickListener(this);
-        }
-    }
-
-    /** Sets the listener for the button that closes all the recent apps. */
-    public void setClearAllListener(@Nullable OnClickListener listener) {
-        mClearAllListener = listener;
     }
 
     /**
@@ -209,12 +197,6 @@ public class OverviewActionsView<T extends OverlayUICallbacks> extends FrameLayo
 
     @Override
     public void onClick(View view) {
-        if (view.getId() == R.id.action_clear_all) {
-            if (mClearAllListener != null) {
-                mClearAllListener.onClick(view);
-            }
-            return;
-        }
         if (mCallbacks == null) {
             return;
         }

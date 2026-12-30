@@ -1208,7 +1208,6 @@ public abstract class RecentsView<
     public void init(OverviewActionsView actionsView, SplitSelectStateController splitController,
             @Nullable DesktopRecentsTransitionController desktopRecentsTransitionController) {
         mActionsView = actionsView;
-        mActionsView.setClearAllListener(this::dismissAllTasks);
         mActionsView.updateHiddenFlags(HIDDEN_NO_TASKS, !hasTaskViews());
         // Update flags for 1p/3p launchers
         mActionsView.updateFor3pLauncher(!supportsAppPairs());
@@ -4605,19 +4604,7 @@ public abstract class RecentsView<
         mPendingAnimation = anim;
         mPendingAnimation.addEndListener(isSuccess -> {
             if (isSuccess) {
-                // Remove desktops first, since desks can be empty (so they have no recent tasks),
-                // and closing all tasks on a desk doesn't always necessarily mean that the desk
-                // will be removed. So, there are no guarantees that the below call to
-                // `ActivityManagerWrapper::removeAllRecentTasks()` will be enough.
-                SystemUiProxy.INSTANCE.get(getContext()).removeAllDesks();
-
-                // Remove all the task views now
-                finishRecentsAnimation(true /* toRecents */, false /* shouldPip */, () -> {
-                    UI_HELPER_EXECUTOR.getHandler().post(
-                            ActivityManagerWrapper.getInstance()::removeAllRecentTasks);
-                    removeAllTaskViews();
-                    startHome();
-                });
+                closeAllTasks();
             }
             mPendingAnimation = null;
         });
@@ -4726,6 +4713,34 @@ public abstract class RecentsView<
     }
 
     @SuppressWarnings("unused")
+    private void closeAllTasks() {
+        // Remove desktops first, since desks can be empty (so they have no recent tasks),
+        // and closing all tasks on a desk doesn't always necessarily mean that the desk
+        // will be removed. So, there are no guarantees that the below call to
+        // `ActivityManagerWrapper::removeAllRecentTasks()` will be enough.
+        SystemUiProxy.INSTANCE.get(getContext()).removeAllDesks();
+
+        // Remove all the task views now
+        finishRecentsAnimation(true /* toRecents */, false /* shouldPip */, () -> {
+            UI_HELPER_EXECUTOR.getHandler().post(
+                    ActivityManagerWrapper.getInstance()::removeAllRecentTasks);
+            removeAllTaskViews();
+            startHome();
+        });
+    }
+
+    /** Whether the cards can be gathered in a stack to close them all. */
+    public boolean canStackTasks() {
+        return mPendingAnimation == null && hasTaskViews() && !showAsGrid()
+                && !isSplitSelectionActive();
+    }
+
+    /** Closes all the tasks, whose cards are already out of the screen, and goes home. */
+    public void removeAllTasks() {
+        closeAllTasks();
+        mContainer.getStatsLogManager().logger().log(LAUNCHER_TASK_CLEAR_ALL);
+    }
+
     private void dismissAllTasks(View view) {
         runDismissAnimation(createAllTasksDismissAnimation(DISMISS_TASK_DURATION));
         mContainer.getStatsLogManager().logger().log(LAUNCHER_TASK_CLEAR_ALL);
