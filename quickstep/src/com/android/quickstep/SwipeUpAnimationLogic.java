@@ -47,10 +47,12 @@ import com.android.quickstep.util.AnimatorControllerWithResistance;
 import com.android.quickstep.util.RectFSpringAnim;
 import com.android.quickstep.util.RectFSpringAnim.DefaultSpringConfig;
 import com.android.quickstep.util.RectFSpringAnim.TaskbarHotseatSpringConfig;
+import com.android.quickstep.util.SurfaceTransaction;
 import com.android.quickstep.util.SurfaceTransaction.SurfaceProperties;
 import com.android.quickstep.util.TaskViewSimulator;
 import com.android.quickstep.util.TransformParams;
 import com.android.quickstep.util.TransformParams.BuilderProxy;
+import com.android.quickstep.util.WindowSnapshot;
 import com.android.quickstep.util.WindowTrack;
 import com.android.quickstep.views.RecentsView;
 import com.android.quickstep.views.TaskView;
@@ -480,10 +482,22 @@ public abstract class SwipeUpAnimationLogic implements
             }
 
             if (mWindowTrack != null) {
-                mWindowTrack.update(mMatrix, mCropRect, mLocalTransformParams.getCornerRadius());
+                mWindowTrack.update(mMatrix, mCropRect, mLocalTransformParams.getCornerRadius(),
+                        alpha);
             }
-            mLocalTransformParams.applySurfaceParams(
-                    mLocalTransformParams.createSurfaceParams(this));
+            WindowSnapshot snapshot = mAnim.getWindowSnapshot();
+            if (snapshot == null) {
+                mLocalTransformParams.applySurfaceParams(
+                        mLocalTransformParams.createSurfaceParams(this));
+            } else {
+                SurfaceTransaction transaction = null;
+                if (snapshot.isFirstUpdate()) {
+                    mLocalTransformParams.setTargetAlpha(0);
+                    transaction = mLocalTransformParams.createSurfaceParams(this);
+                }
+                snapshot.update(transaction, mMatrix, mCropRect, alpha,
+                        mLocalTransformParams.getCornerRadius());
+            }
 
             mAnimationFactory.update(
                     currentRect,

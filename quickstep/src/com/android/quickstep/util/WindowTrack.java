@@ -49,6 +49,7 @@ public final class WindowTrack {
     private final Matrix mMatrix = new Matrix();
     private final Rect mCrop = new Rect();
     private float mCornerRadius;
+    private float mAlpha = 1;
     private long mUpdateTime;
     private boolean mTakenOver;
     private boolean mFinished;
@@ -64,7 +65,7 @@ public final class WindowTrack {
     }
 
     /** Records the window of the current frame, with the matrix and crop of its leash. */
-    public void update(Matrix matrix, Rect crop, float cornerRadius) {
+    public void update(Matrix matrix, Rect crop, float cornerRadius, float alpha) {
         if (mFinished || mTaskId == -1 || (mTakenOver && mOnTakenOver != null)) {
             return;
         }
@@ -75,6 +76,7 @@ public final class WindowTrack {
         mMatrix.set(matrix);
         mCrop.set(crop);
         mCornerRadius = cornerRadius;
+        mAlpha = alpha;
         mUpdateTime = SystemClock.uptimeMillis();
     }
 
@@ -199,6 +201,11 @@ public final class WindowTrack {
         /** Blends the corner radius with the weight of the last {@link #apply}. */
         public float blendCornerRadius(float cornerRadius) {
             return lerp(cornerRadius, mSource.mCornerRadius);
+        }
+
+        /** Blends the alpha with the weight of the last {@link #apply}. */
+        public float blendAlpha(float alpha) {
+            return lerp(alpha, mSource.mAlpha);
         }
 
         private float lerp(float to, float from) {

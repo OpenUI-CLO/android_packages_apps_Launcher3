@@ -330,6 +330,11 @@ public class LauncherBackAnimationController {
         // gesture was committed (not cancelled). BackAnimationController prevents that. Therefore
         // we don't have to handle that case.
         mProgressAnimator.removeOnBackCancelledFinishCallback();
+        if (mScrimAlphaAnimator != null) {
+            // Removes the scrim of the previous gesture.
+            mScrimAlphaAnimator.cancel();
+            mScrimAlphaAnimator = null;
+        }
 
         if (!removeDepartTargetFromMotion()) {
             RemoteAnimationTarget appTarget = backEvent.getDepartingAnimationTarget();
@@ -394,7 +399,9 @@ public class LauncherBackAnimationController {
     }
 
     void addScrimLayer() {
-        SurfaceControl parent = mLauncherTarget != null ? mLauncherTarget.leash : null;
+        // Over the window of launcher and under WindowSnapshot, and it can outlive the transition.
+        SurfaceControl parent = mLauncherTarget == null || mLauncher.getRootView().getViewRootImpl()
+                == null ? null : mLauncher.getRootView().getViewRootImpl().getSurfaceControl();
         if (parent == null || !parent.isValid()) {
             // Parent surface is not ready at the moment. Retry later.
             return;
@@ -417,7 +424,7 @@ public class LauncherBackAnimationController {
                 .setAlpha(mScrimLayer, mScrimAlpha)
                 .show(mScrimLayer)
                 // Ensure the scrim layer occludes opening task & wallpaper
-                .setLayer(mScrimLayer, 1000);
+                .setLayer(mScrimLayer, 1);
     }
 
     void removeScrimLayer() {
@@ -525,6 +532,8 @@ public class LauncherBackAnimationController {
         }
 
         setLauncherTargetViewVisible(true);
+        // From here on it belongs to the closing animation, that may outlive the transition.
+        mLauncherTargetView = null;
 
         // Explicitly close opened floating views (which is typically called from
         // Launcher#onResumed, but in the predictive back flow launcher is not resumed until
@@ -578,11 +587,8 @@ public class LauncherBackAnimationController {
             }
             mAnimationFinishedCallback = null;
         }
-        if (mScrimAlphaAnimator != null && mScrimAlphaAnimator.isRunning()) {
-            mScrimAlphaAnimator.cancel();
-            mScrimAlphaAnimator = null;
-        }
-        if (mScrimLayer != null) {
+        if (mScrimLayer != null
+                && (mScrimAlphaAnimator == null || !mScrimAlphaAnimator.isRunning())) {
             removeScrimLayer();
         }
         if (Flags.predictiveBackToHomePolish() && Flags.predictiveBackToHomeBlur()

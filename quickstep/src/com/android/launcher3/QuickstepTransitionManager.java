@@ -18,6 +18,7 @@ package com.android.launcher3;
 
 import static android.app.WindowConfiguration.ACTIVITY_TYPE_HOME;
 import static android.app.WindowConfiguration.ACTIVITY_TYPE_STANDARD;
+import static android.app.WindowConfiguration.WINDOWING_MODE_FULLSCREEN;
 import static android.app.WindowConfiguration.WINDOWING_MODE_MULTI_WINDOW;
 import static android.app.role.RoleManager.ROLE_HOME;
 import static android.provider.Settings.Secure.LAUNCHER_TASKBAR_EDUCATION_SHOWING;
@@ -159,6 +160,7 @@ import com.android.quickstep.util.SurfaceTransaction;
 import com.android.quickstep.util.SurfaceTransaction.SurfaceProperties;
 import com.android.quickstep.util.SurfaceTransactionApplier;
 import com.android.quickstep.util.TaskRestartedDuringLaunchListener;
+import com.android.quickstep.util.WindowSnapshot;
 import com.android.quickstep.util.WindowTrack;
 import com.android.quickstep.util.WorkspaceRevealAnim;
 import com.android.quickstep.views.FloatingWidgetView;
@@ -929,7 +931,9 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                 windowMatrix.setScale(scale, scale);
                 windowMatrix.postTranslate(windowTransX0, windowTransY0);
                 float windowRadius = mWindowRadius.value;
+                float windowAlpha = 1f - mIconAlpha.value;
                 if (blend != null && blend.apply(windowMatrix, crop)) {
+                    windowAlpha = blend.blendAlpha(windowAlpha);
                     windowRadius = blend.blendCornerRadius(windowRadius);
                     floatingIconBounds.set(crop);
                     windowMatrix.mapRect(floatingIconBounds);
@@ -964,14 +968,14 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                                     windowTransX0);
                         } else {
                             matrix.set(windowMatrix);
-                            windowTrack.update(matrix, crop, windowRadius);
+                            windowTrack.update(matrix, crop, windowRadius, windowAlpha);
                         }
 
                         floatingView.update(mIconAlpha.value, floatingIconBounds, percent, 0f,
                                 windowMatrix.mapRadius(windowRadius), true /* isOpening */);
                         builder.setMatrix(matrix)
                                 .setWindowCrop(crop)
-                                .setAlpha(1f - mIconAlpha.value)
+                                .setAlpha(windowAlpha)
                                 .setCornerRadius(windowRadius)
                                 .setShadowRadius(mShadowRadius.value);
                     } else if (target.mode == MODE_CLOSING) {
@@ -1456,7 +1460,8 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
      */
     protected RectFSpringAnim getClosingWindowAnimators(AnimatorSet animation,
             RemoteAnimationTarget[] targets, View launcherView, PointF velocityPxPerS,
-            RectF closingWindowStartRectF, float startWindowCornerRadius) {
+            RectF closingWindowStartRectF, float startWindowCornerRadius,
+            RunnableList onWindowReleased) {
         FloatingIconView floatingIconView = null;
         FloatingWidgetView floatingWidget = null;
         RectF targetRect = new RectF();
@@ -1512,6 +1517,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         closingWindowStartRectF.round(closingWindowStartRect);
         Rect closingWindowOriginalRect =
                 new Rect(0, 0, mDeviceProfile.widthPx, mDeviceProfile.heightPx);
+        SpringAnimRunner windowRunner = null;
         if (floatingIconView != null) {
             anim.addAnimatorListener(floatingIconView);
             floatingIconView.setOnTargetChangeListener(anim::onTargetPositionChanged);
@@ -1533,7 +1539,8 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                     super.onUpdate(currentRectF, progress);
                 }
             };
-            runner.setAnimation(anim, runningTaskTarget);
+            runner.setAnimation(anim, runningTaskTarget, onWindowReleased);
+            windowRunner = runner;
             anim.addOnUpdateListener(runner);
         } else if (floatingWidget != null) {
             anim.addAnimatorListener(floatingWidget);
@@ -1542,7 +1549,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
 
             final float floatingWidgetAlpha = isTransluscent ? 0 : 1;
             FloatingWidgetView finalFloatingWidget = floatingWidget;
-            RectFSpringAnim.OnUpdateListener runner = new SpringAnimRunner(targets, targetRect,
+            SpringAnimRunner runner = new SpringAnimRunner(targets, targetRect,
                     closingWindowStartRect, closingWindowOriginalRect, startWindowCornerRadius) {
                 @Override
                 public void onUpdate(RectF currentRectF, float progress) {
@@ -1556,20 +1563,30 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                     super.onUpdate(currentRectF, progress);
                 }
             };
+            runner.setAnimation(anim, runningTaskTarget, onWindowReleased);
+            windowRunner = runner;
             anim.addOnUpdateListener(runner);
         } else {
             // If no floating icon or widget is present, animate the to the default window
             // target rect.
-            anim.addOnUpdateListener(new SpringAnimRunner(
+            SpringAnimRunner runner = new SpringAnimRunner(
                     targets, targetRect, closingWindowStartRect, closingWindowOriginalRect,
-                    startWindowCornerRadius));
+                    startWindowCornerRadius);
+            runner.setAnimation(anim, runningTaskTarget, onWindowReleased);
+            windowRunner = runner;
+            anim.addOnUpdateListener(runner);
         }
+
+        final Runnable captureWindow = windowRunner == null ? null : windowRunner::captureWindow;
 
         // Use a fixed velocity to start the animation.
         animation.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationStart(Animator animation) {
                 anim.start(mLauncher, mDeviceProfile, velocityPxPerS);
+                if (captureWindow != null) {
+                    captureWindow.run();
+                }
             }
         });
         return anim;
@@ -1743,6 +1760,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
 
         AnimatorSet anim = new AnimatorSet();
         RectFSpringAnim rectFSpringAnim = null;
+        RunnableList onWindowReleased = new RunnableList();
 
         final boolean launcherIsForceInvisibleOrOpening = mLauncher.isForceInvisible()
                 || launcherIsATargetWithMode(appTargets, MODE_OPENING);
@@ -1769,7 +1787,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             }
             rectFSpringAnim = getClosingWindowAnimators(
                     anim, appTargets, launcherView, velocity, startRect,
-                    startWindowCornerRadius);
+                    startWindowCornerRadius, onWindowReleased);
             if (mLauncher.isInState(LauncherState.ALL_APPS)) {
                 // Skip scaling all apps, otherwise FloatingIconView will get wrong
                 // layout bounds.
@@ -1871,7 +1889,7 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             }
         }
 
-        return new AnimatorBackState(rectFSpringAnim, anim);
+        return new AnimatorBackState(rectFSpringAnim, anim, onWindowReleased);
     }
 
     /** Get animation duration for taskbar for going to home. */
@@ -2310,6 +2328,9 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         private RectFSpringAnim mAnim;
         @Nullable
         private WindowTrack mWindowTrack;
+        @Nullable
+        private RemoteAnimationTarget mClosingTarget;
+        private RunnableList mOnWindowReleased;
 
         /**
          * Constructor for SpringAnimRunner
@@ -2352,8 +2373,11 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
         }
 
         /** Makes the window interruptible by a touch or by the launch of the same app. */
-        void setAnimation(RectFSpringAnim anim, @Nullable RemoteAnimationTarget target) {
+        void setAnimation(RectFSpringAnim anim, @Nullable RemoteAnimationTarget target,
+                RunnableList onWindowReleased) {
             mAnim = anim;
+            mClosingTarget = target;
+            mOnWindowReleased = onWindowReleased;
             if (target == null) {
                 return;
             }
@@ -2367,15 +2391,35 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
             });
         }
 
+        /** Frees the window as soon as possible, so that another app can be opened. */
+        void captureWindow() {
+            RemoteAnimationTarget target = mClosingTarget;
+            if (target == null || target.isTranslucent || target.windowConfiguration
+                    .getWindowingMode() != WINDOWING_MODE_FULLSCREEN) {
+                return;
+            }
+            mAnim.waitForWindowSnapshot();
+            WindowSnapshot.capture(target.taskId, content ->
+                    mAnim.setWindowSnapshot(content == null || !mAnim.isRunning() ? null
+                            : WindowSnapshot.create(mDragLayer, content,
+                                    mOnWindowReleased::executeAllAndDestroy)));
+        }
+
         public float getCornerRadius(float progress) {
             return Utilities.mapRange(progress, mStartRadius, mEndRadius);
         }
 
         @Override
         public void onUpdate(RectF currentRectF, float progress) {
+            WindowSnapshot snapshot = mAnim == null ? null : mAnim.getWindowSnapshot();
+            // Once the picture is on the screen, the leashes belong to the system.
+            boolean updateLeashes = snapshot == null || snapshot.isFirstUpdate();
             SurfaceTransaction transaction = new SurfaceTransaction();
             for (int i = mAppTargets.length - 1; i >= 0; i--) {
                 RemoteAnimationTarget target = mAppTargets[i];
+                if (!updateLeashes && target != mClosingTarget) {
+                    continue;
+                }
                 SurfaceProperties builder = transaction.forSurface(target.leash);
 
                 if (target.localBounds != null) {
@@ -2412,14 +2456,27 @@ public class QuickstepTransitionManager implements OnDeviceProfileChangeListener
                     mMatrix.setScale(scale, scale);
                     mMatrix.postTranslate(mCurrentRectF.left, mCurrentRectF.top);
 
+                    float alpha = getWindowAlpha(progress)
+                            * (mAnim == null ? 1 : mAnim.getWindowFade());
+                    float radius = getCornerRadius(progress) / scale;
                     if (mWindowTrack != null) {
-                        mWindowTrack.update(mMatrix, mTmpRect, getCornerRadius(progress) / scale);
+                        mWindowTrack.update(mMatrix, mTmpRect, radius, alpha);
+                    }
+                    if (snapshot != null && target == mClosingTarget) {
+                        if (updateLeashes) {
+                            builder.setAlpha(0);
+                        }
+                        snapshot.update(transaction, mMatrix, mTmpRect, alpha, radius);
+                        if (!updateLeashes) {
+                            return;
+                        }
+                        transaction = new SurfaceTransaction();
+                        continue;
                     }
                     builder.setMatrix(mMatrix)
                             .setWindowCrop(mTmpRect)
-                            .setAlpha(getWindowAlpha(progress)
-                                    * (mAnim == null ? 1 : mAnim.getWindowFade()))
-                            .setCornerRadius(getCornerRadius(progress) / scale);
+                            .setAlpha(alpha)
+                            .setCornerRadius(radius);
                 } else if (target.mode == MODE_OPENING) {
                     mMatrix.setTranslate(mTmpPos.x, mTmpPos.y);
                     builder.setMatrix(mMatrix)

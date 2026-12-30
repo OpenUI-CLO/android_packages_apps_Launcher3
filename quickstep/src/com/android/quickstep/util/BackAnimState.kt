@@ -33,8 +33,12 @@ interface BackAnimState {
     fun start()
 }
 
-class AnimatorBackState(private val springAnim: RectFSpringAnim?, private val anim: AnimatorSet?) :
-    BackAnimState {
+class AnimatorBackState(
+    private val springAnim: RectFSpringAnim?,
+    private val anim: AnimatorSet?,
+    // Executed if launcher no longer needs the window of the app before the animation ends.
+    private val onWindowReleased: RunnableList,
+) : BackAnimState {
 
     override fun addOnAnimCompleteCallback(r: Runnable) {
         val animWait = RunnableList()
@@ -51,11 +55,20 @@ class AnimatorBackState(private val springAnim: RectFSpringAnim?, private val an
                 forEndCallback(Runnable { springAnimWait.add(animWait::executeAllAndDestroy) })
             ) ?: springAnimWait.add(animWait::executeAllAndDestroy)
         }
-        animWait.add(r)
+        var called = false
+        val callback = Runnable {
+            if (!called) {
+                called = true
+                r.run()
+            }
+        }
+        animWait.add(callback)
+        onWindowReleased.add(callback)
     }
 
     override fun applyToAnimationResult(result: AnimationResult, c: Context) {
         result.setAnimation(anim, c)
+        onWindowReleased.add(result::finishEarly)
     }
 
     override fun start() {

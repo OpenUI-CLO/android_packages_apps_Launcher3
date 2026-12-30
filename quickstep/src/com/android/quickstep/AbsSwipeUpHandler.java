@@ -153,6 +153,7 @@ import com.android.quickstep.util.SurfaceTransactionApplier;
 import com.android.quickstep.util.SwipePipToHomeAnimator;
 import com.android.quickstep.util.TaskViewSimulator;
 import com.android.quickstep.util.TransformParams;
+import com.android.quickstep.util.WindowSnapshot;
 import com.android.quickstep.util.WindowTrack;
 import com.android.quickstep.views.DesktopTaskView;
 import com.android.quickstep.views.RecentsView;
@@ -1767,6 +1768,7 @@ public abstract class AbsSwipeUpHandler<
                 windowAnimation.start(mContext, dp, velocityPxPerMs);
                 mRunningWindowAnim[i] = RunningWindowAnim.wrap(windowAnimation);
             }
+            replaceHomeWindowWithSnapshot();
             homeAnimFactory.setSwipeVelocity(velocityPxPerMs.y);
             homeAnimFactory.playAtomicAnimation(velocityPxPerMs.y);
             mLauncherTransitionController = null;
@@ -2040,6 +2042,23 @@ public abstract class AbsSwipeUpHandler<
         // Make sure recents is in its final state
         maybeUpdateRecentsAttachedState(false);
         mContainerInterface.onSwipeUpToHomeComplete();
+    }
+
+    /** Frees the window as soon as possible, so that another app can be opened. */
+    private void replaceHomeWindowWithSnapshot() {
+        RectFSpringAnim anim = mHomeWindowAnim;
+        if (anim == null || mIsSwipingPipToHome || mContainer == null) {
+            return;
+        }
+        anim.waitForWindowSnapshot();
+        WindowSnapshot.capture(mGestureState.getTopRunningTaskId(), content -> {
+            boolean canUse = content != null && mRecentsAnimationController != null
+                    && mContainer != null && anim.isRunning();
+            anim.setWindowSnapshot(canUse
+                    ? WindowSnapshot.create(mContainer.getRootView(), content,
+                            this::finishDetachedHomeWindowAnim)
+                    : null);
+        });
     }
 
     /** Finishes the gesture without waiting for the window animation, which goes on by itself. */

@@ -527,7 +527,7 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
             mWindowBlend = null;
         }
         if (mWindowTrack != null) {
-            mWindowTrack.update(mMatrix, mTmpCropRect, getCurrentCornerRadius());
+            mWindowTrack.update(mMatrix, mTmpCropRect, getCurrentCornerRadius(), 1 /* alpha */);
         }
 
         params.setProgress(1f - fullScreenProgress);

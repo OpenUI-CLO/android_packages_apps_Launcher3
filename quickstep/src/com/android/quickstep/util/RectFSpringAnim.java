@@ -119,6 +119,11 @@ public class RectFSpringAnim extends ReleaseCheck {
     public static final long WINDOW_FADE_DURATION_MS = 64;
     private final List<Runnable> mDetachListeners = new ArrayList<>();
     private long mDetachTime = -1;
+    @Nullable
+    private WindowSnapshot mSnapshot;
+    // A snapshot is on its way: the window does not have to fade out.
+    private boolean mWaitingForSnapshot;
+    private boolean mDetachRequested;
 
     private float mMinVisChange;
     private int mMaxVelocityPxPerS;
@@ -432,8 +437,40 @@ public class RectFSpringAnim extends ReleaseCheck {
         if (!mAnimsStarted || isDetached()) {
             return;
         }
+        if (mWaitingForSnapshot) {
+            mDetachRequested = true;
+            return;
+        }
         mDetachTime = SystemClock.uptimeMillis();
         mDetachListeners.forEach(Runnable::run);
+    }
+
+    /** To be called before {@link #setWindowSnapshot}. */
+    public void waitForWindowSnapshot() {
+        mWaitingForSnapshot = true;
+    }
+
+    /** Replaces the window with a picture of it. If there is none, it goes on with the window. */
+    public void setWindowSnapshot(@Nullable WindowSnapshot snapshot) {
+        mWaitingForSnapshot = false;
+        if (snapshot == null) {
+            if (mDetachRequested) {
+                detach();
+            }
+            return;
+        }
+        if (!mAnimsStarted || isDetached()) {
+            snapshot.release();
+            return;
+        }
+        mSnapshot = snapshot;
+        mDetachTime = SystemClock.uptimeMillis();
+        onUpdate();
+    }
+
+    @Nullable
+    public WindowSnapshot getWindowSnapshot() {
+        return mSnapshot;
     }
 
     public boolean isDetached() {
@@ -442,8 +479,10 @@ public class RectFSpringAnim extends ReleaseCheck {
 
     /** Alpha to multiply the one of the window by. */
     public float getWindowFade() {
-        return isDetached() ? Math.max(0, 1 - (SystemClock.uptimeMillis() - mDetachTime)
-                / (float) WINDOW_FADE_DURATION_MS) : 1;
+        return isDetached() && mSnapshot == null
+                ? Math.max(0, 1 - (SystemClock.uptimeMillis() - mDetachTime)
+                        / (float) WINDOW_FADE_DURATION_MS)
+                : 1;
     }
 
     private boolean isEnded() {
@@ -494,6 +533,9 @@ public class RectFSpringAnim extends ReleaseCheck {
             setCanRelease(true);
             for (Animator.AnimatorListener animatorListener : mAnimatorListeners) {
                 animatorListener.onAnimationEnd(null);
+            }
+            if (mSnapshot != null) {
+                mSnapshot.release();
             }
         }
     }

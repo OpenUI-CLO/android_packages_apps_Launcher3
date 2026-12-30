@@ -161,6 +161,12 @@ public class LauncherAnimationRunner extends RemoteAnimationRunnerCompat {
             }
         }
 
+        /** Ends the transition, but not the animation: it no longer uses the leashes. */
+        @UiThread
+        public void finishEarly() {
+            finish();
+        }
+
         @UiThread
         public void setAnimation(AnimatorSet animation, Context context) {
             setAnimation(animation, context, null, true);
