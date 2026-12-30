@@ -51,6 +51,7 @@ import com.android.quickstep.util.SurfaceTransaction.SurfaceProperties;
 import com.android.quickstep.util.TaskViewSimulator;
 import com.android.quickstep.util.TransformParams;
 import com.android.quickstep.util.TransformParams.BuilderProxy;
+import com.android.quickstep.util.WindowTrack;
 import com.android.quickstep.views.RecentsView;
 import com.android.quickstep.views.TaskView;
 
@@ -366,6 +367,7 @@ public abstract class SwipeUpAnimationLogic implements
         homeAnimationFactory.setAnimation(anim);
 
         SpringAnimationRunner runner = new SpringAnimationRunner(
+                anim,
                 homeAnimationFactory,
                 cropRectF,
                 homeToWindowPositionMap,
@@ -413,7 +415,13 @@ public abstract class SwipeUpAnimationLogic implements
         float mTaskViewScaleX;
         float mTaskViewScaleY;
 
+        final RectFSpringAnim mAnim;
+        // Lets the launch animation of the same app start from the window
+        @Nullable
+        final WindowTrack mWindowTrack;
+
         SpringAnimationRunner(
+                RectFSpringAnim anim,
                 HomeAnimationFactory factory,
                 RectF cropRectF,
                 Matrix homeToWindowPositionMap,
@@ -422,6 +430,11 @@ public abstract class SwipeUpAnimationLogic implements
                 RectF invariantStartRect) {
             mAnimationFactory = factory;
             mHomeAnim = factory.createActivityAnimationToHome();
+            mAnim = anim;
+            mWindowTrack = mRemoteTargetHandles.length == 1 && factory.getTargetTaskView() == null
+                    ? new WindowTrack(mGestureState.getTopRunningTaskId(), anim::end) : null;
+            // Launcher is already home for the user, who may want to open another app.
+            anim.addDetachListener(() -> mHomeAnim.getAnimationPlayer().end());
             mCropRectF = cropRectF;
             mHomeToWindowPositionMap = homeToWindowPositionMap;
             mLocalTransformParams = transformParams;
@@ -448,9 +461,11 @@ public abstract class SwipeUpAnimationLogic implements
         @Override
         public void onUpdate(RectF currentRect, float progress) {
             float cornerRadius = Utilities.mapRange(progress, mStartRadius, mEndRadius);
-            float alpha = mAnimationFactory.getWindowAlpha(progress);
+            float alpha = mAnimationFactory.getWindowAlpha(progress) * mAnim.getWindowFade();
 
-            mHomeAnim.setPlayFraction(progress);
+            if (!mAnim.isDetached()) {
+                mHomeAnim.setPlayFraction(progress);
+            }
             if (!enableAdditionalHomeAnimations() || mTargetTaskView == null) {
                 mHomeToWindowPositionMap.mapRect(mWindowCurrentRect, currentRect);
                 mMatrix.setRectToRect(mCropRectF, mWindowCurrentRect, ScaleToFit.FILL);
@@ -464,6 +479,9 @@ public abstract class SwipeUpAnimationLogic implements
                 mLocalTransformParams.setCornerRadius(mStartRadius);
             }
 
+            if (mWindowTrack != null) {
+                mWindowTrack.update(mMatrix, mCropRect, mLocalTransformParams.getCornerRadius());
+            }
             mLocalTransformParams.applySurfaceParams(
                     mLocalTransformParams.createSurfaceParams(this));
 
@@ -591,7 +609,12 @@ public abstract class SwipeUpAnimationLogic implements
         @Override
         public void onAnimationSuccess(Animator animator) {
             cleanUp();
-            mHomeAnim.getAnimationPlayer().end();
+            if (mWindowTrack != null) {
+                mWindowTrack.finish();
+            }
+            if (!mAnim.isDetached()) {
+                mHomeAnim.getAnimationPlayer().end();
+            }
         }
     }
 

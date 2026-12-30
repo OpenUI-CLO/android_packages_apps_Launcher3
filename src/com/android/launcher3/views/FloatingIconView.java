@@ -488,6 +488,11 @@ public class FloatingIconView extends FrameLayout implements
         mFastFinishRunnable = runnable;
     }
 
+    /** Sets what to do on touch while the view animates, instead of finishing it at once. */
+    public void setTouchDownRunnable(Runnable runnable) {
+        mListenerView.setTouchDownListener(runnable);
+    }
+
     @Override
     public void fastFinish() {
         if (mFastFinishRunnable != null) {
@@ -710,6 +715,7 @@ public class FloatingIconView extends FrameLayout implements
         mIsOpening = false;
         mPositionOut = null;
         mListenerView.setListener(null);
+        mListenerView.setTouchDownListener(null);
         mOriginalIcon = null;
         mOnTargetChangeRunnable = null;
         mBadge = null;

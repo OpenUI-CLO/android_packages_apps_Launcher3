@@ -180,6 +180,7 @@ public class LauncherSwipeHandlerV2 extends AbsSwipeUpHandler<
                 floatingIconView.setOnTargetChangeListener(
                         mSiblingAnimation::onTargetPositionChanged);
                 floatingIconView.setFastFinishRunnable(mSiblingAnimation::end);
+                floatingIconView.setTouchDownRunnable(mSiblingAnimation::detach);
             }
 
             @Override

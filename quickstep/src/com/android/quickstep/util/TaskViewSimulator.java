@@ -125,6 +125,12 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
     @Nullable
     private Matrix mTaskRectTransform = null;
 
+    // Set while the window comes from an animation that this one interrupted
+    @Nullable
+    private WindowTrack.Blend mWindowBlend;
+    @Nullable
+    private WindowTrack mWindowTrack;
+
     public TaskViewSimulator(Context context, BaseContainerInterface sizeStrategy,
             boolean isDesktop, int desktopTaskIndex) {
         mContext = context;
@@ -339,6 +345,10 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
      * Returns the current clipped/visible window bounds in the window coordinate space
      */
     public RectF getCurrentCropRect() {
+        if (mWindowBlend != null) {
+            mTempRectF.set(mTmpCropRect);
+            return mTempRectF;
+        }
         // Crop rect is the inverse of thumbnail matrix
         mTempRectF.set(0, 0, mTaskRect.width(), mTaskRect.height());
         mInversePositionMatrix.mapRect(mTempRectF);
@@ -366,6 +376,16 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
      */
     public Matrix getCurrentMatrix() {
         return mMatrix;
+    }
+
+    /** Starts from the window of an interrupted animation instead of from its usual position. */
+    public void setWindowBlend(@Nullable WindowTrack.Blend blend) {
+        mWindowBlend = mIsDesktopTask ? null : blend;
+    }
+
+    /** Lets other animations take over the window that this simulator moves. */
+    public void setWindowTrack(@Nullable WindowTrack track) {
+        mWindowTrack = mIsDesktopTask ? null : track;
     }
 
     /**
@@ -503,6 +523,13 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
             mTempRectF.roundOut(mTmpCropRect);
         }
 
+        if (mWindowBlend != null && !mWindowBlend.apply(mMatrix, mTmpCropRect)) {
+            mWindowBlend = null;
+        }
+        if (mWindowTrack != null) {
+            mWindowTrack.update(mMatrix, mTmpCropRect, getCurrentCornerRadius());
+        }
+
         params.setProgress(1f - fullScreenProgress);
         params.applySurfaceParams(surfaceTransaction == null
                 ? params.createSurfaceParams(this) : surfaceTransaction);
@@ -557,6 +584,7 @@ public class TaskViewSimulator implements TransformParams.BuilderProxy {
         mInversePositionMatrix.mapVectors(mTempPoint);
 
         // Ideally we should use square-root. This is an optimization as one of the dimension is 0.
-        return Math.max(Math.abs(mTempPoint[0]), Math.abs(mTempPoint[1]));
+        float radius = Math.max(Math.abs(mTempPoint[0]), Math.abs(mTempPoint[1]));
+        return mWindowBlend == null ? radius : mWindowBlend.blendCornerRadius(radius);
     }
 }

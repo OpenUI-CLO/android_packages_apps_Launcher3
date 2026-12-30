@@ -153,6 +153,7 @@ import com.android.quickstep.util.SurfaceTransactionApplier;
 import com.android.quickstep.util.SwipePipToHomeAnimator;
 import com.android.quickstep.util.TaskViewSimulator;
 import com.android.quickstep.util.TransformParams;
+import com.android.quickstep.util.WindowTrack;
 import com.android.quickstep.views.DesktopTaskView;
 import com.android.quickstep.views.RecentsView;
 import com.android.quickstep.views.RecentsViewContainer;
@@ -312,6 +313,10 @@ public abstract class AbsSwipeUpHandler<
     private RunningWindowAnim[] mRunningWindowAnim;
     // Possible second animation running at the same time as mRunningWindowAnim
     private Animator mParallelRunningAnim;
+    // Animation of the window to home. It goes on after the gesture if the user touches launcher
+    // before it ends.
+    @Nullable private RectFSpringAnim mHomeWindowAnim;
+    private boolean mHomeWindowAnimReleased;
     private boolean mIsMotionPaused;
     private boolean mHasMotionEverBeenPaused;
 
@@ -397,7 +402,12 @@ public abstract class AbsSwipeUpHandler<
                     }
                     return mRecentsView.getPagedViewOrientedState().getRecentsActivityRotation();
                 }, inputConsumer, /* onTouchDownCallback = */ () -> {
-                    endRunningWindowAnim(mGestureState.getEndTarget() == HOME /* cancel */);
+                    if (mGestureState.getEndTarget() == HOME && mHomeWindowAnim != null
+                            && mHomeWindowAnim.isRunning()) {
+                        mHomeWindowAnim.detach();
+                    } else {
+                        endRunningWindowAnim(mGestureState.getEndTarget() == HOME /* cancel */);
+                    }
                     endLauncherTransitionController();
                 }, new InputProxyHandlerFactory(mContainerInterface, mGestureState));
         mTaskAnimationManager = taskAnimationManager;
@@ -1006,6 +1016,8 @@ public abstract class AbsSwipeUpHandler<
             initTransitionEndpoints(dp);
             orientationState.setMultiWindowMode(dp.isMultiWindowMode);
         }
+
+        blendWithInterruptedAnimation(targets);
 
         // Notify when the animation starts
         flushOnRecentsAnimationAndLauncherBound();
@@ -1720,6 +1732,13 @@ public abstract class AbsSwipeUpHandler<
                     mSwipePipToHomeReleaseCheck = null;
                 }
                 windowAnim = createWindowAnimationToHome(start, homeAnimFactory);
+                if (windowAnim.length == 1 && homeAnimFactory.getTargetTaskView() == null
+                        && !mHandOffAnimationToHome) {
+                    mHomeWindowAnim = windowAnim[0];
+                    mHomeWindowAnim.addDetachListener(() -> MAIN_EXECUTOR.getHandler().postDelayed(
+                            this::finishDetachedHomeWindowAnim,
+                            RectFSpringAnim.WINDOW_FADE_DURATION_MS));
+                }
 
                 if (mHandOffAnimationToHome) {
                     handOffAnimation(velocityPxPerMs);
@@ -1727,7 +1746,7 @@ public abstract class AbsSwipeUpHandler<
                 windowAnim[0].addAnimatorListener(new AnimationSuccessListener() {
                     @Override
                     public void onAnimationSuccess(Animator animator) {
-                        if (mRecentsAnimationController == null) {
+                        if (mRecentsAnimationController == null || mHomeWindowAnimReleased) {
                             // If the recents animation is interrupted, we still end the running
                             // animation (not canceled) so this is still called. In that case,
                             // we can skip doing any future work here for the current gesture.
@@ -2014,19 +2033,66 @@ public abstract class AbsSwipeUpHandler<
         return anim;
     }
 
+    private void onHomeWindowAnimFinished() {
+        if (mRecentsView != null) {
+            mRecentsView.post(mRecentsView::resetTaskVisuals);
+        }
+        // Make sure recents is in its final state
+        maybeUpdateRecentsAttachedState(false);
+        mContainerInterface.onSwipeUpToHomeComplete();
+    }
+
+    /** Finishes the gesture without waiting for the window animation, which goes on by itself. */
+    private void finishDetachedHomeWindowAnim() {
+        if (mRecentsAnimationController != null && releaseHomeWindowAnim()) {
+            mGestureState.setState(STATE_END_TARGET_ANIMATION_FINISHED);
+        }
+    }
+
+    private boolean releaseHomeWindowAnim() {
+        if (mHomeWindowAnimReleased || mHomeWindowAnim == null || !mHomeWindowAnim.isRunning()
+                || !mHomeWindowAnim.isDetached()) {
+            return false;
+        }
+        mHomeWindowAnimReleased = true;
+        mRunningWindowAnim = null;
+        onHomeWindowAnimFinished();
+        return true;
+    }
+
+    /** If the app was still opening when the gesture started, moves the window from there. */
+    private void blendWithInterruptedAnimation(RecentsAnimationTargets targets) {
+        if (mRemoteTargetHandles.length != 1 || targets.apps.length == 0) {
+            return;
+        }
+        WindowTrack.Blend blend = WindowTrack.takeOver(mGestureState.getTopRunningTaskId());
+        if (blend == null) {
+            return;
+        }
+        mRemoteTargetHandles[0].getTaskViewSimulator().setWindowBlend(blend);
+        // The window has to move even if the finger does not.
+        ValueAnimator blendAnim = ValueAnimator.ofFloat(0, 1);
+        blendAnim.addUpdateListener(anim -> {
+            if (mRunningWindowAnim == null || mRunningWindowAnim.length == 0) {
+                applyScrollAndTransform();
+            }
+        });
+        blendAnim.setDuration(WindowTrack.Blend.DURATION_MS).start();
+        mStateCallback.runOnceAtState(STATE_HANDLER_INVALIDATED, blendAnim::cancel);
+    }
+
     private void setupWindowAnimation(RectFSpringAnim[] anims) {
         anims[0].addOnUpdateListener((r, p) -> {
-            updateSysUiFlags(Math.max(p, mCurrentShift.value));
+            if (!mHomeWindowAnimReleased) {
+                updateSysUiFlags(Math.max(p, mCurrentShift.value));
+            }
         });
         anims[0].addAnimatorListener(new AnimationSuccessListener() {
             @Override
             public void onAnimationSuccess(Animator animator) {
-                if (mRecentsView != null) {
-                    mRecentsView.post(mRecentsView::resetTaskVisuals);
+                if (!mHomeWindowAnimReleased) {
+                    onHomeWindowAnimFinished();
                 }
-                // Make sure recents is in its final state
-                maybeUpdateRecentsAttachedState(false);
-                mContainerInterface.onSwipeUpToHomeComplete();
             }
         });
         if (mRecentsAnimationTargets != null) {
@@ -2122,6 +2188,7 @@ public abstract class AbsSwipeUpHandler<
             mTaskAnimationManager.setLiveTileCleanUpHandler(null);
         }
         mInputConsumerProxy.unregisterOnTouchDownCallback();
+        releaseHomeWindowAnim();
         endRunningWindowAnim(false /* cancel */);
 
         if (mGestureEndCallback != null) {

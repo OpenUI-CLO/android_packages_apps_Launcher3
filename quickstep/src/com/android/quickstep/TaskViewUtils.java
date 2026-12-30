@@ -84,6 +84,7 @@ import com.android.quickstep.util.SurfaceTransaction;
 import com.android.quickstep.util.SurfaceTransaction.SurfaceProperties;
 import com.android.quickstep.util.SurfaceTransactionApplier;
 import com.android.quickstep.util.TaskViewSimulator;
+import com.android.quickstep.util.WindowTrack;
 import com.android.quickstep.util.TransformParams;
 import com.android.quickstep.views.DesktopTaskView;
 import com.android.quickstep.views.GroupedTaskView;
@@ -219,6 +220,26 @@ public final class TaskViewUtils {
             remoteTargetHandle.getTaskViewSimulator().getOrientationState()
                     .setRecentsRotation(recentsActivityRotation);
             remoteTargetHandle.getTransformParams().setSyncTransactionApplier(applier);
+        }
+
+        if (remoteTargetHandles.length == 1) {
+            // A swipe up on the app while it opens starts from its window.
+            TaskViewSimulator simulator = remoteTargetHandles[0].getTaskViewSimulator();
+            WindowTrack track = new WindowTrack(
+                    targets.getFirstAppTargetTaskId(), null /* onTakenOver */);
+            simulator.setWindowTrack(track);
+            out.addListener(new AnimatorListenerAdapter() {
+                @Override
+                public void onAnimationCancel(Animator animation) {
+                    track.interrupt();
+                }
+
+                @Override
+                public void onAnimationEnd(Animator animation) {
+                    track.finish();
+                    simulator.setWindowTrack(null);
+                }
+            });
         }
 
         int taskIndex = recentsView.indexOfChild(taskView);

@@ -29,6 +29,7 @@ import com.android.launcher3.AbstractFloatingView;
 public class ListenerView extends AbstractFloatingView {
 
     private Runnable mCloseListener;
+    private Runnable mTouchDownListener;
 
     public ListenerView(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -37,6 +38,11 @@ public class ListenerView extends AbstractFloatingView {
 
     public void setListener(Runnable listener) {
         mCloseListener = listener;
+    }
+
+    /** Sets a callback that replaces closing the view when there is a touch outside of it. */
+    public void setTouchDownListener(Runnable listener) {
+        mTouchDownListener = listener;
     }
 
     @Override
@@ -73,7 +79,11 @@ public class ListenerView extends AbstractFloatingView {
     @Override
     public boolean onControllerInterceptTouchEvent(MotionEvent ev) {
         if (ev.getAction() == MotionEvent.ACTION_DOWN) {
-            handleClose(false);
+            if (mTouchDownListener != null) {
+                mTouchDownListener.run();
+            } else {
+                handleClose(false);
+            }
         }
         // We want other views to be able to intercept the touch so we return false here.
         return false;

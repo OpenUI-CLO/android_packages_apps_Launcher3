@@ -34,6 +34,7 @@ import androidx.annotation.BinderThread;
 import androidx.annotation.Nullable;
 import androidx.annotation.UiThread;
 
+import com.android.quickstep.util.WindowTrack;
 import com.android.systemui.animation.RemoteAnimationDelegate;
 import com.android.systemui.animation.RemoteAnimationRunnerCompat;
 
@@ -56,6 +57,9 @@ import java.lang.ref.WeakReference;
  * reference to the runner, leaving only the weak ref from the runner.
  */
 public class LauncherAnimationRunner extends RemoteAnimationRunnerCompat {
+
+    // Time to wait for the gesture that interrupted an animation to take its window.
+    private static final long INTERRUPTED_FINISH_DELAY_MS = 100;
 
     private static final RemoteAnimationFactory DEFAULT_FACTORY =
             (transit, appTargets, wallpaperTargets, nonAppTargets, result) ->
@@ -188,9 +192,23 @@ public class LauncherAnimationRunner extends RemoteAnimationRunnerCompat {
             } else {
                 // Start the animation
                 mAnimator.addListener(new AnimatorListenerAdapter() {
+                    private boolean mCanceled;
+
+                    @Override
+                    public void onAnimationCancel(Animator animation) {
+                        mCanceled = true;
+                    }
+
                     @Override
                     public void onAnimationEnd(Animator animation) {
-                        finish();
+                        if (mCanceled && WindowTrack.hasInterruptedWindow()) {
+                            // Finishing shows the window in full screen. The system ends this
+                            // animation by itself when the next one is ready.
+                            MAIN_EXECUTOR.getHandler().postDelayed(AnimationResult.this::finish,
+                                    INTERRUPTED_FINISH_DELAY_MS);
+                        } else {
+                            finish();
+                        }
                     }
                 });
                 if (skipFirstFrame) {

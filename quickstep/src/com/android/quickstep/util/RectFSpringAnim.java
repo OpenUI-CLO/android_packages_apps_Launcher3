@@ -24,6 +24,7 @@ import android.content.Context;
 import android.graphics.PointF;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.os.SystemClock;
 
 import androidx.annotation.IntDef;
 import androidx.annotation.Nullable;
@@ -113,6 +114,11 @@ public class RectFSpringAnim extends ReleaseCheck {
     private boolean mRectXAnimEnded;
     private boolean mRectYAnimEnded;
     private boolean mRectScaleAnimEnded;
+
+    /** Time that the window takes to fade out once the animation is detached from it. */
+    public static final long WINDOW_FADE_DURATION_MS = 64;
+    private final List<Runnable> mDetachListeners = new ArrayList<>();
+    private long mDetachTime = -1;
 
     private float mMinVisChange;
     private int mMaxVelocityPxPerS;
@@ -405,6 +411,39 @@ public class RectFSpringAnim extends ReleaseCheck {
         mRectYAnimEnded = true;
         mRectScaleAnimEnded = true;
         maybeOnEnd();
+    }
+
+    /** Whether the animation has started and not ended yet. */
+    public boolean isRunning() {
+        return mAnimsStarted;
+    }
+
+    /** Adds a callback for {@link #detach}. */
+    public void addDetachListener(Runnable listener) {
+        mDetachListeners.add(listener);
+    }
+
+    /**
+     * Gives up the window, which fades out, while the floating view that covers it goes on to its
+     * target. Called when the user touches launcher before the animation ends, so that it does not
+     * block or cut what comes next.
+     */
+    public void detach() {
+        if (!mAnimsStarted || isDetached()) {
+            return;
+        }
+        mDetachTime = SystemClock.uptimeMillis();
+        mDetachListeners.forEach(Runnable::run);
+    }
+
+    public boolean isDetached() {
+        return mDetachTime >= 0;
+    }
+
+    /** Alpha to multiply the one of the window by. */
+    public float getWindowFade() {
+        return isDetached() ? Math.max(0, 1 - (SystemClock.uptimeMillis() - mDetachTime)
+                / (float) WINDOW_FADE_DURATION_MS) : 1;
     }
 
     private boolean isEnded() {
